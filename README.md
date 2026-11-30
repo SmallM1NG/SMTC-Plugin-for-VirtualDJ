@@ -24,11 +24,11 @@
 
 This plugin connects your VirtualDJ to Windows SMTC (System Media Transport Controls).
 
-It shares the current track's title, artist, album, artwork, playback state, position and duration with Windows. System media buttons can control play, pause, previous track and next track, and applications supporting position control can request a seek. SMTC-compatible applications, such as Wallpaper Engine, can access this information or send playback commands.
+It shares the current track's title, artist, album, cover, playback state, position and duration with Windows. System media buttons can control play, pause, previous track and next track, and applications supporting position control can request a seek. SMTC-compatible applications, such as Wallpaper Engine, can access this information or send playback commands.
 
 The plugin uses a dockable settings panel inside VirtualDJ and lets you choose Deck 1-4, Left, Right, Master or Current as the source for track information and playback control. Current is the default and follows the Deck that is actually being heard.
 
-Local artwork is read from embedded file tags. Artwork for online tracks is retrieved using cover links in VirtualDJ's main database.
+Local covers are read from embedded file tags. Covers for online tracks are retrieved using cover links in VirtualDJ's main database.
 
 > This project is open source under [GPLv3](LICENSE). Please comply with the license when using, modifying or distributing it.
 
@@ -87,12 +87,12 @@ To adjust the source or other settings, find **SMTC** in the Master effects list
 - **TARGET**: Show the Deck currently being published to SMTC. It displays `—` when no track is published.
 - **Pin**: Switch the settings panel between docked and floating display.
 - **X**: Close the settings panel without disabling SMTC.
-- **Share Cover**: Share artwork, enabled by default. Disabling clears artwork and cancels retrieval; re-enabling retrieves artwork for the current track.
+- **Share Cover**: Share the cover, enabled by default. Disabling clears the cover and cancels retrieval; re-enabling retrieves the cover for the current track.
 - **Share Text**: Share the title, artist and album, enabled by default. Disabling clears these fields and stops text tag queries; re-enabling reads the current track.
 - **Share Progress**: Enable or disable playback progress sharing, enabled by default. Position and duration follow Timeline Mode. Turn on Allow Seeking to also allow position changes.
 - **Allow Seeking**: Allow seeking through SMTC, enabled by default. Requires Share Progress. Seeking preserves the playing or paused state.
-- **Use Cover Cache**: Disabled by default. When enabled, a local track without usable embedded artwork also searches VirtualDJ's `Cache/Covers`. Online artwork retrieval is unchanged.
-- **Publish Together**: Enabled by default. It waits up to five seconds and publishes new track information with its cover in one update. A missing cover or timeout publishes the track without artwork. When disabled, track information is published immediately and the cover is added when ready.
+- **Use Cover Cache**: Disabled by default. When enabled, a local track without a usable embedded cover also searches VirtualDJ's `Cache/Covers`. Online cover retrieval is unchanged.
+- **Publish Together**: Enabled by default. It waits up to five seconds and publishes new track information with its cover in one update. A missing cover or timeout publishes the track without a cover. When disabled, track information is published immediately and the cover is added when ready.
 - **Source**: Select Deck 1-4, Left, Right, Master or Current as the source for track information and playback control. The default is Current. During Sandbox preview, every source keeps its last published track and playback state. Windows media commands resume when you leave Sandbox.
 - **Polling Interval**: Set how often track information and playback state are queried, at 100-1000 ms in 100 ms steps (10 options). The default is 100 ms. Shorter intervals provide faster updates but increase the number of queries.
 - **Volume Threshold**: In Current mode, a newly audible track takes over when its effective volume reaches this value (default 80%). Set it to 0% to admit any audible track. Lowering the volume after admission keeps the track selected while it remains audible. If all decks go off air, the last published track still follows its deck’s playback state and position while it remains loaded.

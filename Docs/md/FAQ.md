@@ -2,11 +2,11 @@
 
 **English** · [中文](FAQ_zh.md)
 
-**1.** <b style="font-size: 1.15em">Q:</b> <b style="font-size: 1.15em">Why do some tracks have no artwork?</b>
+**1.** <b style="font-size: 1.15em">Q:</b> <b style="font-size: 1.15em">Why do some tracks have no cover?</b>
 
-&emsp;**A:** Local tracks use embedded artwork first. Enable Use Cover Cache to fall back to VirtualDJ's cover cache when the tag has no usable artwork. Online tracks require a valid cover link in VirtualDJ's main database, which the plugin uses to download the artwork automatically.
+&emsp;**A:** Local tracks use embedded covers first. Enable Use Cover Cache to fall back to VirtualDJ's cover cache when the tag has no usable cover. Online tracks require a valid cover link in VirtualDJ's main database, which the plugin uses to download the cover automatically.
 
-Artwork exceeding 5000 pixels on either axis or 10 MB is proportionally resized before publication. If no artwork is found, a download fails, the input exceeds 20 MB or the image cannot be decoded, the plugin leaves the artwork empty without periodic retries. Switching away and back, re-enabling the plugin or re-enabling Share Cover triggers another attempt.
+Covers exceeding 5000 pixels on either axis or 10 MB are proportionally resized before publication. If no cover is found, a download fails, the input exceeds 20 MB or the image cannot be decoded, the plugin leaves the cover empty without periodic retries. Switching away and back, re-enabling the plugin or re-enabling Share Cover triggers another attempt.
 
 **2.** <b style="font-size: 1.15em">Q:</b> <b style="font-size: 1.15em">Why do edited track tags not update immediately?</b>
 
