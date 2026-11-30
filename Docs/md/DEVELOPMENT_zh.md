@@ -2,7 +2,7 @@
 
 [English](DEVELOPMENT.md) · **中文**
 
-本文说明 v0.1.3 的实现. [更新记录](CHANGELOG_zh.md).
+本文说明 v0.2.0 的实现. 用户可见行为参见 [FAQ](FAQ_zh.md), 版本变更参见[更改日志](CHANGELOG_zh.md).
 
 ## 构建基础
 
@@ -22,19 +22,33 @@
 
 | 文件 | 职责 |
 | --- | --- |
-| [SMTC.cpp](../../Plugin/SMTC/SMTC.cpp) | 插件入口, 内置设置, 生命周期, Windows SMTC 会话, 媒体按钮与位置请求事件 |
-| [BridgeCore.h](../../Plugin/SMTC/BridgeCore.h) | Deck 来源映射, 轮询间隔, 曲目身份, 进度模式映射, 时间单位转换与控制命令校验 |
-| [Cover.h](../../Plugin/SMTC/Cover.h) / [Cover.cpp](../../Plugin/SMTC/Cover.cpp) | 异步封面任务, 本地标签解析, 主数据库查询与网络下载 |
-| [Logger.h](../../Plugin/SMTC/Logger.h) | 日志格式, 写入同步与文件大小管理 |
+| [SMTC.cpp](../../Plugin/SMTC/SMTC.cpp) | 插件入口, 设置, 生命周期, VirtualDJ 查询, SMTC 会话, 媒体控制, 时间轴与目标历史 |
+| [BridgeCore.h](../../Plugin/SMTC/BridgeCore.h) | 来源映射, Current 选择, 轮询间隔, 曲目身份, 时间轴转换与命令校验 |
+| [Cover.h](../../Plugin/SMTC/Cover.h) / [Cover.cpp](../../Plugin/SMTC/Cover.cpp) | 异步封面任务, 内嵌标签, VirtualDJ 封面缓存, 主数据库查询与下载 |
+| [Logger.h](../../Plugin/SMTC/Logger.h) | 英文日志格式, 同步写入与文件大小管理 |
+| [UI/SMTC.xml](../../Plugin/SMTC/UI/SMTC.xml) / [UI/SMTC.png](../../Plugin/SMTC/UI/SMTC.png) | 可停靠的 VirtualDJ 设置布局及其背景图 |
 | [SMTC.rc](../../Plugin/SMTC/SMTC.rc) / [SMTC.def](../../Plugin/SMTC/SMTC.def) | DLL 版本资源与导出定义 |
 
-## 插件接口与 SMTC 会话
+`SMTC.cpp` 按职责依次排列为进程级辅助函数, 回调邮箱, 插件生命周期与设置, VirtualDJ 查询, 封面协调, 时间轴发布, Target History, 单次轮询和桥接线程入口. 参数字段附近的普通状态由 VirtualDJ 回调线程管理, 需要跨线程读取的状态使用原子变量; 发布, 重试和历史记录状态只属于桥接线程. 封面线程仅通过 ticket 和单槽最新结果与桥接线程通信.
 
-插件使用 VirtualDJ 的 Basic 接口, 通过宿主提供的查询和命令接口取得状态并执行控制. 设置由 VirtualDJ 内置参数界面展示, 不创建独立设置面板, 也不注册 DSP 或 StartStop 接口. 内部的 Enable SMTC 参数负责启动和停止桥接功能.
+## 运行结构
+
+插件使用 VirtualDJ 的 Basic 接口, 通过宿主提供的查询和命令接口取得状态并执行控制. 插件使用可停靠的 XML 设置面板, 不创建独立原生窗口, 也不注册 DSP 或 StartStop 接口. Enable SMTC 参数负责启动和停止桥接功能, 不卸载插件本身.
+
+设置面板由 `UI/SMTC.xml` 与 `UI/SMTC.png` 作为 DLL 资源嵌入. 控件使用 VirtualDJ 的 `effect_button` 和 `effect_slider` 动作, 因此 XML 只负责展示已注册参数, 不另外实现一套设置状态. 固定 220 × 360 的界面通过 `effect_dock_gui` 在浮动与停靠状态间切换, 不创建独立原生窗口或设置进程. TARGET 读取 `$SMTC_PublishedDeck`, 该变量只在桥接线程确定实际发布 Deck 后更新, 因此显示的是当前真正推送到 SMTC 的 Deck, 不是 Source 设置本身.
+
+控件按面板顺序注册为 Enable SMTC, Share Cover, Share Text, Share Progress, Allow Seeking, Use Cover Cache, Publish Together, Source, Polling Interval, Volume Threshold 和 Timeline Mode, 最后注册开发者与版本按钮. 参数值由 VirtualDJ 保存. 除 Use Cover Cache 默认关闭外, 其他开关默认启用; Source 默认 Current, Timeline Mode 默认 Original + Pitch.
 
 桥接线程初始化多线程 COM apartment, 创建隐藏顶层窗口, 再通过 `ISystemMediaTransportControlsInterop::GetForWindow` 获取该窗口对应的 SMTC 对象. 窗口与消息泵由同一线程管理. `DisplayUpdater` 发布标题, 艺术家, 专辑和封面, `PlaybackStatus` 发布播放或暂停状态. 播放时间轴由 Share Progress 开关控制, 默认启用.
 
 停止时先关闭命令邮箱并通知线程退出, 再取消封面任务, 解绑按钮与位置变更事件, 关闭 SMTC 会话并销毁窗口. Windows 回调捕获共享邮箱而非插件对象, 避免回调直接访问已释放的插件实例.
+
+| 执行环境 | 负责的工作与状态 |
+| --- | --- |
+| VirtualDJ 回调线程 | 插件生命周期, 参数镜像与设置面板回调 |
+| 桥接线程 | 宿主查询与命令, SMTC 会话, 发布状态, 重试与目标历史 |
+| 封面线程 | 标签解析, 封面缓存读取, 数据库扫描, 下载, WIC 校验与缩放 |
+| Windows SMTC 回调 | 通过共享邮箱写入不可变的媒体按钮与位置请求 |
 
 ## 状态查询与元数据更新
 
@@ -44,11 +58,17 @@ VirtualDJ 状态通过轮询获取, 间隔为 100-1000 ms (每 100 ms 一档), �
 
 身份变化时优先读取 `get_title_remix`, 保留 Extended Mix 等版本信息; 无结果时依次回退到 `get_title`, `get_filename` 和 Deck 占位标题. 元数据读取结束后再次检查加载状态与路径, 丢弃查询期间已切歌的快照. 宿主查询并非事务, 这层检查用于降低混用两首曲目信息的可能性.
 
-查询失败与明确空 Deck 分开处理. 已发布的曲目暂时不可用时保留旧信息最多两秒, 同时暂停接收控制并取消封面任务. 超时后显示 `No track loaded`, 保留 SMTC 对象. 明确为空的 Deck 仍可接收播放和切歌命令.
+标题, 艺术家或专辑查询出现临时失败时, 插件保留已经取得的字段, 同一曲目最多每 1 秒重试一次, 不按 100 ms 轮询间隔持续请求. 换曲或来源修订变化会立即开始新曲目的查询, 不受旧曲目退避时间影响.
+
+如果无法确认所选曲目或其加载状态, 插件保留上一次发布的卡片, 播放状态和时间轴, 直到再次确认控制目标后才恢复接收命令. 指定的物理 Deck 一旦确认为空, 就清除已发布的曲目信息和封面, 仍可接收播放和切歌命令.
 
 ## Deck 来源与播放命令
 
 固定来源直接使用 Deck 1-4. Left 和 Right 分别通过 `deck left get_deck` 与 `deck right get_deck` 解析实际编号, Master 使用 `get_activedeck`. 所有后续查询和命令都绑定解析后的编号, 避免处理过程中左右映射变化导致命令改用另一 Deck.
+
+Current 是默认来源, 在桥接线程内扫描 Deck 1-4. Deck 可听且有效音量达到阈值时, 以路径和 Deck 编号入队. 阈值为 0 时跳过音量检查. 最近入队者优先, 同轮入队时编号小的优先. 已入队的曲目在换曲或不再可听时离队. 队列为空时保留上一张已发布的卡片. 原 Deck 仍加载同一路径时, 即使音量为零也继续同步实际播放状态和位置. 如果确认原曲已更换或卸载, 且仍有其他曲目已加载, 旧卡片显示暂停并停止接收控制. 同一轮查询中四个 Deck 的 `loaded` 均返回 0 时, Current 立即清除完整 SMTC 卡片, 包括文字, 封面和时间轴, 同时清除控制目标. 如果无法确认加载状态, 则保留上一次的显示. 同路径跨 Deck 时复用曲目信息和封面, 更新进度与控制目标.
+
+所有来源均在读取 Deck 前检查 Sandbox. 预听时保留已发布的卡片, TARGET, 播放状态, 速率和时间轴锚点, 丢弃媒体命令并取消 Publish Together 尚未发布的候选. 关闭共享仍会清除对应字段. 退出 Sandbox 后重新采样所选来源并校准进度.
 
 SMTC 的 `ButtonPressed` 回调只把动作, 已显示曲目的快照和当前 Windows 会话来源放入邮箱. 队列最多容纳 32 条请求. 桥接线程取出请求后重新检查启用状态, 设置修订与曲目身份, 过期请求不执行.
 
@@ -65,13 +85,15 @@ SMTC 的 `ButtonPressed` 回调只把动作, 已显示曲目的快照和当前 W
 
 ## 封面解析与异步发布
 
-封面使用独立工作线程, 不在状态查询线程中读取标签或下载图片. 封面共享开启时, 每次曲目身份变化会清除上一首的封面并提交一个任务. 本地文件通过 TagLib 读取内嵌图片, 优先选择 Front Cover, 不查询数据库或同目录图片.
+封面使用独立工作线程, 不在状态查询线程中读取标签或下载图片. 封面共享开启时, 每次曲目身份变化提交一个任务. Publish Together 默认开启, 保留上一首的显示并等待最多 5 秒, 再一次性发布新曲目信息和封面. 封面不可用或超时后按无封面发布. 关闭 Publish Together 后先清除旧封面并发布曲目信息, 封面就绪后补发. 本地文件通过 TagLib 读取内嵌图片, 优先选择 Front Cover. Use Cover Cache 默认关闭; 开启后, 无可用标签封面时在数据目录的 `Cache/Covers` 中匹配同名 JPG 或带 `BI-`, `IT-`, `DC-`, `URL-` 前缀的 `艺术家 - 标题.jpg`.
 
 路径以 `netsearch://` 开头时, 插件通过 `get_vdj_folder` 找到主数据库 `database.xml`. XML 扫描匹配 Song 的 FilePath, 或 Link 的 NetSearch 属性与去掉前缀后的曲目标识, 从匹配的 Link 读取 Cover 属性. 下载由 WinHTTP 完成, 最多允许 1 次重定向. 名称解析, 连接, 发送与接收阶段的超时均设为 1 秒, 异步等待共用 5 秒期限. 无封面链接或下载失败时保留无封面状态.
 
-XML 使用流式读取并禁止 DTD, 限制文件大小, 嵌套深度和扫描时间. 图片经过 WIC 校验, 当前限制为 10 MB (10,000,000 字节), 宽高各不超过 5000 像素, 超限拒绝发布, 不自动缩放.
+XML 使用流式读取并禁止 DTD, 限制文件大小, 嵌套深度和扫描时间. 下载, 缓存或标签中的图片均经过 WIC 校验, 最多接受 20 MB 的输入用于标准化. 已符合 10 MB (10,000,000 字节) 和宽高各不超过 5000 像素限制的封面保留原始编码. 任一发布限制超出时, WIC 会等比例缩放并编码为无损 PNG; 如果结果仍超过 10 MB, 则继续降低尺寸, 直到同时满足两项限制. 无法解码或缩放的图片不会发布.
 
 每个任务持有递增票号. 换歌或停用使旧任务失效, 工作线程检查取消状态, 发布端再次比对票号. 有效图片写入 `InMemoryRandomAccessStream`, 通过 `RandomAccessStreamReference` 设置 SMTC 缩略图. 图片字节仅保留在当前处理与展示所需的对象中, 不建立历史封面或链接缓存.
+
+Publish Together 已经生成封面流后, 如果最终宿主校验暂时失败, 插件会保留该流并在下一次有效查询中继续使用. 此时关闭 Publish Together 也会把同一封面作为独立更新发布; 曲目身份不匹配时才丢弃, 防止把旧封面用于新曲目.
 
 每次曲目访问只尝试一次封面获取. 失败或取消后不自动恢复同一任务, 下一次曲目访问, 重新启用插件或重新启用封面共享时再尝试.
 
@@ -79,9 +101,9 @@ XML 使用流式读取并禁止 DTD, 限制文件大小, 嵌套深度和扫描�
 
 ## 播放进度共享
 
-内置开关按 Enable SMTC, Share Cover, Share Track Info, Share Progress, Enable Seeking 的顺序注册, 五项默认均启用. Share Progress 使用 VirtualDJ 内置开关并保存设置. 开关独立于曲目身份修订号, 切换它不会重新读取文字标签或重新请求封面.
+Share Progress 控制是否发布时间轴, Allow Seeking 单独控制接收端能否请求新位置, Timeline Mode 决定向 Windows 暴露哪一种时间基准.
 
-Timeline Mode 为内置两档旋钮, 注册在五项开关之后, 默认 Original + Pitch. 模式设置独立于曲目身份, 切换时不重新查询文字或封面, 但递增位置请求修订号并唤醒桥接线程, 使旧模式的跳转请求失效.
+Timeline Mode 为内置两档旋钮, 注册在来源, 轮询间隔和音量阈值之后, 默认 Original + Pitch. 模式设置独立于曲目身份, 切换时不重新查询文字或封面, 但递增位置请求修订号并唤醒桥接线程, 使旧模式的跳转请求失效.
 
 | 模式 | 位置与时长查询 | SMTC PlaybackRate |
 | --- | --- | --- |
@@ -92,11 +114,17 @@ get_pitch_value 的数值单位是百分数, 例如 100 转换为 1.0, 106 转�
 
 两种模式都查询 reverse, 并将毫秒转换为 Windows TimeSpan 的 100 ns 单位. Original + Pitch 保留歌曲原始时间轴, 总时长不随变速改变, 适合按原始时间标签匹配歌词. 例如原始时长 300 秒, 原始位置 100 秒, 速度 1.25 时, Original + Pitch 发布 100/300 秒及速率 1.25, Adjusted 发布 80/240 秒及速率 1. Original + Pitch 模式遇到无效或非正播放速率时清除时间轴, 不猜测速度.
 
-当前实现基于上次成功发布的位置, 单调时钟和速率预测进度. 正常推进及不超过 100 ms 的误差不重新发布; 曲目, 模式, 可跳转范围, 播放状态, 速率或总时长变化及有效跳转时立即更新. 偏差超过 100 ms 时校正, 不设置固定周期强制发布. PlaybackRate 仅在首次发布或速率变化时设置. PlaybackRate 根据所选模式发布, 不对位置和时长进行额外折算. 暂停由 PlaybackStatus 表达, 循环与 Cue 跳转按宿主实际位置更新. Enable Seeking 默认启用并注册在进度共享开关之后, 短名称为 Seeking. 关闭时 MinSeekTime 和 MaxSeekTime 均为当前位置; 两个开关都开启时, 可跳转范围为 0 到总时长.
+当前实现基于上次成功发布的位置, 单调时钟和速率预测进度. 正常推进及不超过 100 ms 的误差不重新发布; 曲目, 模式, 可跳转范围, 播放状态, 速率或总时长变化及有效跳转时立即更新. 偏差超过 100 ms 时校正, 不设置固定周期强制发布. PlaybackRate 仅在首次发布或速率变化时设置. PlaybackRate 根据所选模式发布, 不对位置和时长进行额外折算. 暂停由 PlaybackStatus 表达, 循环与 Cue 跳转按宿主实际位置更新. Allow Seeking 默认启用并注册在 Share Progress 之后. 关闭时 MinSeekTime 和 MaxSeekTime 均为当前位置; Share Progress 和 Allow Seeking 都开启时, 可跳转范围为 0 到总时长.
 
 PlaybackPositionChangeRequested 回调捕获共享邮箱和 Windows 会话管理器, 不捕获插件对象. 根据发布时的总时长将请求位置转换为比例, 连同歌曲身份和开关修订号入队. 连续拖动仅保留最新请求. 桥接线程执行前重新检查来源, 歌曲, 开关, 有效时长及反向播放状态, 然后发送 `deck N song_pos 百分比%`. 两种模式均使用请求位置除以发布总时长计算比例, 不再次乘除播放速率. 例如原始时长 300 秒, 1.25 倍速时, Original + Pitch 请求 150 秒和 Adjusted 请求 120 秒均发送 `song_pos 50%`. 使用发布时的总时长计算比例, 避免等待期间变速改变拖动目标; 命令不改变播放或暂停状态. 执行后同一轮立即刷新时间轴. 关闭或重新开启开关使旧请求失效, 退出时撤销位置事件订阅.
 
 关闭开关时清除时间轴并停止额外查询. 空 Deck, 查询失败, 无有效时长, 无效时间或反向播放时同样清除进度, 避免保留旧曲目的时间. 发布失败只影响时间轴, 不关闭播放控制. 查询结束后核对曲目路径, 设置修订及位置请求修订, 防止过期查询发布到新的来源.
+
+## 共享曲目历史
+
+插件在 DLL 同目录维护 `SMTC Target History`. 新曲目成功发布到 SMTC 后先进入待写入状态: 开启 Share Text 时优先等待元数据读取完成, 最长等待 2 秒; 关闭 Share Text, 元数据恢复完成, 切到下一首, 清空 Deck 或停止插件时立即写入. 独立的访问身份用于避免恢复重发时重复追加同一次访问, 同时允许之后再次访问同一曲目. 文件写入失败的记录会保持原发布顺序, 每 5 秒重试一次, 队列最多保留 1024 条.
+
+每个 `YYYY-MM-DD.txt` 文件使用首次共享时的本地时间记录 `时:分:秒 艺术家 - 标题`, 下一行记录路径. 启动后的桥接循环每天清理一次 7 天前的文件, 清理失败时每分钟重试.
 
 ## 异常处理与日志
 
@@ -104,10 +132,4 @@ PlaybackPositionChangeRequested 回调捕获共享邮箱和 Windows 会话管理
 
 日志由 `Logger.h` 串行写入 DLL 同目录的 `SMTC.log`, 记录 UTC 时间, 类型, 分类, 进程与线程编号及英文内容. 下一条记录使文件超过 10 MiB 时, 清空原文件再写入. 无法打开或写入时停止文件日志, 不改写到其他目录, 日志故障不阻断 SMTC 功能.
 
-进度共享有效时, Progress 分类每约 5 秒输出 DEBUG 汇总. valid_queries 表示有效查询次数, publication_attempts 表示发布尝试次数; 其余计数区分身份或设置, 状态, 速率, 时长变化, 偏差校正及插件接受的跳转. 原因可重叠, 不应相加作为发布总数. 同时记录当前模式, 位置, 时长及已转换为倍数的速率. 无有效进度时不输出周期汇总; 写入失败仍遵循统一日志策略.
-
-## 信息与封面共享开关
-
-Share Track Info 关闭时清除 Windows 中的标题, 艺术家和专辑, 停止查询文字标签. 曲目路径和播放状态仍供控制, 时间轴及封面功能使用. 重新启用后读取当前曲目信息. 切歌和位置跳转请求的会话验证使用实际发布的文字内容.
-
-Share Cover 关闭时清除缩略图并取消封面任务. 重新启用后为当前歌曲发起一次获取. 独立修订号防止关闭前或快速关闭再开启产生的旧结果发布; 信息开关不影响封面任务. 两项开关不改变来源设置修订号.
+进度共享有效时, Share Progress 分类每约 5 秒输出 DEBUG 汇总. valid_queries 表示有效查询次数, publication_attempts 表示发布尝试次数; 其余计数区分身份或设置, 状态, 速率, 时长变化, 偏差校正及插件接受的跳转. 原因可重叠, 不应相加作为发布总数. 同时记录当前模式, 位置, 时长及已转换为倍数的速率. 无有效进度时不输出周期汇总; 写入失败仍遵循统一日志策略.

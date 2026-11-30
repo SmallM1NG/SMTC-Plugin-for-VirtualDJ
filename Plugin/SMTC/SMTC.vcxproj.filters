@@ -18,11 +18,13 @@
     <ClCompile Include="SMTC.cpp"><Filter>源文件</Filter></ClCompile>
     <ClCompile Include="Cover.cpp"><Filter>源文件</Filter></ClCompile>
     <ResourceCompile Include="SMTC.rc"><Filter>资源文件</Filter></ResourceCompile>
+    <None Include="UI\SMTC.xml"><Filter>资源文件</Filter></None>
+    <None Include="UI\SMTC.png"><Filter>资源文件</Filter></None>
+    <ClInclude Include="resource.h"><Filter>头文件</Filter></ClInclude>
     <ClInclude Include="Cover.h"><Filter>头文件</Filter></ClInclude>
     <ClInclude Include="BridgeCore.h"><Filter>头文件</Filter></ClInclude>
     <ClInclude Include="vdjPlugin8.h"><Filter>头文件</Filter></ClInclude>
     <ClInclude Include="vdjDsp8.h"><Filter>头文件</Filter></ClInclude>
-    <ClInclude Include="vdjVideo8.h"><Filter>头文件</Filter></ClInclude>
     <None Include="SMTC.def"><Filter>源文件</Filter></None>
   </ItemGroup>
 </Project>

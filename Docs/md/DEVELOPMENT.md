@@ -2,55 +2,75 @@
 
 **English** · [中文](DEVELOPMENT_zh.md)
 
-This document describes v0.1.3. See the [changelog](CHANGELOG.md).
+This document describes the v0.2.0 implementation. See the [FAQ](FAQ.md) for user-facing behavior and the [changelog](CHANGELOG.md) for release-level changes.
 
-## Build prerequisites
+## Build requirements
 
-The projects require Windows x64, Visual Studio's Desktop development with C++ components, MSVC v145, and the Windows SDK. They use C++20. Install TagLib and zlib as static dependencies through vcpkg:
+The project targets Windows x64 and uses C++20. Install Visual Studio with Desktop development with C++, MSVC v145 and a Windows SDK. TagLib and zlib are linked statically and can be installed through vcpkg:
 
 ```powershell
 .\vcpkg.exe install taglib:x64-windows-static
 ```
 
-Set `VCPKG_ROOT` to the vcpkg root directory and reopen Visual Studio. The projects use `installed/x64-windows-static`; use `TagLibRoot` to specify a manually built installation. Release uses /MT and Debug uses /MTd. Dependencies must match the architecture and runtime library.
+Set `VCPKG_ROOT` to the vcpkg root and reopen Visual Studio. The project reads `installed/x64-windows-static`; use the `TagLibRoot` property when supplying a separate build. Release uses `/MT` and Debug uses `/MTd`, so dependencies must match both the x64 architecture and the selected runtime.
 
-Open [SMTC.vcxproj](../../Plugin/SMTC/SMTC.vcxproj), select **Release / x64**, and build. The DLL is generated at `artifacts/x64/Release/SMTC.dll`. SDK headers and dependency settings are included in the project.
+Open [SMTC.vcxproj](../../Plugin/SMTC/SMTC.vcxproj), select **Release / x64**, and build the project. The DLL is written to `artifacts/x64/Release/SMTC.dll`. The required VirtualDJ SDK headers are included in the project.
 
-## Source structure
+## Source layout
 
-Plugin code is under `Plugin/SMTC`. Official VirtualDJ SDK headers are included in this directory.
+Plugin code is stored under `Plugin/SMTC`.
 
 | File | Responsibility |
 | --- | --- |
-| [SMTC.cpp](../../Plugin/SMTC/SMTC.cpp) | Plugin entry point, built-in settings, lifecycle, Windows SMTC session, media button events, and position requests |
-| [BridgeCore.h](../../Plugin/SMTC/BridgeCore.h) | Deck mapping, polling intervals, track identity, progress mode mapping, time conversion, and control command validation |
-| [Cover.h](../../Plugin/SMTC/Cover.h) / [Cover.cpp](../../Plugin/SMTC/Cover.cpp) | Asynchronous artwork tasks, embedded tags, main database lookup, and downloads |
-| [Logger.h](../../Plugin/SMTC/Logger.h) | Log formatting, synchronized writes, and file size management |
+| [SMTC.cpp](../../Plugin/SMTC/SMTC.cpp) | Plugin entry point, settings, lifecycle, VirtualDJ queries, SMTC session, media controls, timeline and target history |
+| [BridgeCore.h](../../Plugin/SMTC/BridgeCore.h) | Source mapping, Current selection, polling intervals, track identity, timeline conversion and command validation |
+| [Cover.h](../../Plugin/SMTC/Cover.h) / [Cover.cpp](../../Plugin/SMTC/Cover.cpp) | Asynchronous artwork work, embedded tags, VirtualDJ cover cache, main database lookup and downloads |
+| [Logger.h](../../Plugin/SMTC/Logger.h) | English log formatting, synchronized writes and file-size handling |
+| [UI/SMTC.xml](../../Plugin/SMTC/UI/SMTC.xml) / [UI/SMTC.png](../../Plugin/SMTC/UI/SMTC.png) | Dockable VirtualDJ settings layout and its background image |
 | [SMTC.rc](../../Plugin/SMTC/SMTC.rc) / [SMTC.def](../../Plugin/SMTC/SMTC.def) | DLL version resources and exports |
 
-## Plugin interface and SMTC session
+`SMTC.cpp` is arranged by responsibility: process-wide helpers, the callback mailbox, plugin lifecycle and settings, VirtualDJ queries, artwork coordination, timeline publication, target history, one polling iteration and finally the bridge-worker entry point. State beside the parameter fields belongs to VirtualDJ's callback thread unless it is atomic; publication, retry and history state is owned by the bridge worker. The artwork worker communicates only through tickets and a single latest-result slot.
 
-The plugin uses VirtualDJ's Basic interface and the host's query and command APIs. Settings appear in VirtualDJ's built-in parameter interface. There is no separate settings panel, DSP interface, or StartStop interface. The internal Enable SMTC parameter starts and stops the bridge.
+## Runtime architecture
 
-The bridge thread initializes a multithreaded COM apartment, creates a hidden top-level window, and obtains its SMTC object through `ISystemMediaTransportControlsInterop::GetForWindow`. The same thread owns the window and message pump. `DisplayUpdater` publishes the title, artist, album, and artwork; `PlaybackStatus` publishes the playing or paused state. Playback timeline sharing is controlled by Share Progress and defaults to enabled.
+The plugin implements VirtualDJ's Basic interface and uses the host query and command callbacks. It does not register DSP or StartStop interfaces. VirtualDJ owns parameter persistence, while the custom XML panel exposes the registered controls. Enable SMTC starts and stops the bridge without unloading the plugin.
 
-Shutdown closes the command mailbox and signals the thread, cancels artwork work, removes the button and position-change subscriptions, closes the SMTC session, and destroys the window. Windows callbacks capture the shared mailbox instead of the plugin object, avoiding direct access to a released plugin instance.
+The panel is embedded from `UI/SMTC.xml` and `UI/SMTC.png` as DLL resources. It uses VirtualDJ's `effect_button` and `effect_slider` actions, so the XML is only a presentation layer over the registered parameters. The fixed 220 × 360 layout can float or dock through `effect_dock_gui`; no separate native window or settings process is created. TARGET reads `$SMTC_PublishedDeck`, which the bridge updates only after a concrete Deck has been selected for publication. It therefore shows the actual published Deck rather than the Source setting itself.
 
-## State queries and metadata updates
+The controls are registered in panel order: Enable SMTC, Share Cover, Share Text, Share Progress, Allow Seeking, Use Cover Cache, Publish Together, Source, Polling Interval, Volume Threshold and Timeline Mode, followed by the developer and version buttons. VirtualDJ persists their values. All switches default to enabled except Use Cover Cache; Source defaults to Current and Timeline Mode defaults to Original + Pitch.
 
-VirtualDJ state is polled at 10 intervals from 100 to 1000 ms in 100 ms steps, with a default of 100 ms. The bridge uses `MsgWaitForMultipleObjects` to wait for stop signals, wake signals, polling timeouts, and window messages. Media buttons and artwork completion wake the thread without waiting for the polling timeout.
+The bridge thread initializes a multithreaded COM apartment, creates a hidden top-level window and obtains its SMTC instance through `ISystemMediaTransportControlsInterop::GetForWindow`. The same thread owns the window, message pump and all VirtualDJ host calls. `DisplayUpdater` publishes text and artwork, `PlaybackStatus` publishes playing or paused state, and the timeline properties expose progress and seeking.
 
-Each query resolves the source Deck, then reads `loaded`, `play`, and `get_filepath`. Track identity includes the resolved Deck number, loaded state, confirmed empty state, path, and settings revision. If information sharing is enabled and identity is unchanged, the title, artist, and album are reused to reduce string queries and repeated publication.
+Shutdown closes the command mailbox, signals the bridge thread, cancels artwork work, removes Windows event subscriptions, closes the SMTC session and destroys the hidden window. Windows callbacks retain only the shared mailbox and session manager, not the Plugin object.
 
-When identity changes, the plugin reads `get_title_remix` first to retain version text such as Extended Mix. It falls back to `get_title`, `get_filename`, and a Deck placeholder title. After reading metadata, it checks the loaded state and path again, discarding a snapshot if the track changed during the query. Host queries are not transactional; this check reduces the chance of combining metadata from different tracks.
+| Execution context | Owned work and state |
+| --- | --- |
+| VirtualDJ callback thread | Plugin lifecycle, registered parameter mirrors and UI callbacks |
+| Bridge worker | Host queries and commands, SMTC session, publication state, retries and target history |
+| Artwork worker | Tag parsing, cover-cache reads, database scans, downloads, WIC validation and resizing |
+| Windows SMTC callbacks | Enqueue immutable media-button and seek requests through the shared mailbox |
 
-Query failures are distinguished from a confirmed empty Deck. If a published track becomes temporarily unavailable, its information is retained for up to two seconds while controls are suspended and artwork work is cancelled. After the timeout, the display becomes `No track loaded` while the SMTC object remains alive. A confirmed empty Deck can still receive playback and track navigation commands.
+## State queries and metadata
 
-## Deck sources and playback commands
+VirtualDJ is polled at one of ten intervals from 100 to 1000 ms; the default is 100 ms. `MsgWaitForMultipleObjects` lets the bridge wait for the stop event, wake event, polling deadline and window messages at the same time. Media buttons and completed artwork wake the thread immediately.
 
-Fixed sources use Deck 1-4 directly. Left and Right resolve their actual numbers through `deck left get_deck` and `deck right get_deck`; Master uses `get_activedeck`. Subsequent queries and commands use the resolved number so that a left/right mapping change during processing does not redirect a command.
+Each read resolves the source to a concrete Deck, then queries `loaded`, `play` and `get_filepath`. Track identity includes the resolved Deck, loaded or confirmed-empty state, path and settings revision. Unchanged tracks reuse metadata instead of querying text on every poll.
 
-The SMTC `ButtonPressed` callback queues only the action, the displayed track snapshot, and the current Windows session source. The mailbox holds at most 32 requests. Before executing a request, the bridge rechecks the enabled state, settings revision, and track identity. Stale requests are discarded.
+On a new identity, the plugin reads `get_title_remix` first so suffixes such as Extended Mix are retained. It falls back to `get_title`, `get_filename`, and finally a Deck placeholder. It then rechecks the loaded state and path because VirtualDJ queries are not transactional. A snapshot spanning a track change is discarded.
+
+If a title, artist or album query fails temporarily, fields already obtained are retained. The same track retries metadata at most once per second instead of once per polling interval. A new path or settings revision bypasses the old retry deadline and starts immediately.
+
+An inconclusive source read keeps the last published card, playback state and timeline but blocks controls until the target can be verified. A confirmed empty Deck clears all published metadata and artwork.
+
+## Sources and media commands
+
+Deck 1-4 map directly. Left and Right resolve through `deck left get_deck` and `deck right get_deck`; Master resolves through `get_activedeck`. Queries and commands use the resolved number captured for that operation.
+
+Current, the default source, scans Decks 1-4. An audible Deck enters the candidate queue when it meets the configured volume threshold; zero disables volume filtering. The newest admitted candidate wins, with the lower Deck number winning simultaneous admission. Once admitted, a candidate remains until its path changes or it is no longer audible. If no candidate remains but the published path is still loaded, that Deck continues supplying playback state and progress even below the threshold. Four confirmed empty Decks clear the complete SMTC card, including text, artwork and timeline, while any inconclusive load query preserves the current display.
+
+All source modes check Sandbox before reading or controlling a Deck. During preview, the bridge retains the published card, TARGET, playback state, rate and timeline anchor, rejects media requests and cancels an unpublished Publish Together candidate. It resamples the selected source after Sandbox ends.
+
+The Windows callbacks only enqueue requests. The mailbox holds at most 32 entries. Before execution, the bridge rechecks enabled state, settings revision, track identity and, for navigation and seeking, the current Windows media session.
 
 | Media action | VirtualDJ command |
 | --- | --- |
@@ -59,57 +79,49 @@ The SMTC `ButtonPressed` callback queues only the action, the displayed track sn
 | Next | `deck N load_next keepplay` |
 | Previous | `deck N load_previous keepplay` |
 
-N is the resolved Deck number. Previous and next navigate VirtualDJ's current browser track list; `keepplay` preserves playback state. Confirmed empty Decks use the same commands.
+Previous and Next follow the current VirtualDJ browser list. `keepplay` preserves playback state.
 
-Track navigation and seeking also check the current Windows media session. It compares the application source captured by the callback with the source at execution, then matches the published title, artist, and album. Play and pause bypass this session filter. If the session manager is unavailable, the plugin relies on its own identity checks. These checks do not change how Windows selects a media session.
+## Artwork retrieval and publication
 
-## Artwork extraction and asynchronous publication
+Artwork runs on a separate worker so tag parsing and network downloads never block state polling. Each track visit starts at most one artwork request. Changing track, disabling Share Cover or stopping the plugin invalidates older work by ticket and cover revision.
 
-Artwork runs on a separate worker so tag reads and downloads do not block state queries. When artwork sharing is enabled, each track identity change clears the previous artwork and submits one task. Local files use embedded images read through TagLib, preferring Front Cover. The plugin does not search the database or neighboring image files for local tracks.
+Local tracks first read embedded TagLib pictures, preferring Front Cover. Use Cover Cache is disabled by default. When enabled, a missing usable tag falls back to the VirtualDJ data directory's `Cache/Covers` folder. Matching uses the local filename or `Artist - Title.jpg` with the `BI-`, `IT-`, `DC-` and `URL-` prefixes.
 
-For `netsearch://` paths, `get_vdj_folder` locates the main `database.xml`. The XML scan matches a Song's FilePath, or a Link's NetSearch attribute against the track identifier with the prefix removed. It reads the matching Link's Cover attribute and downloads the image through WinHTTP, allowing at most one redirect. Resolve, connect, send, and receive timeouts are each set to one second, and asynchronous waits share a five-second deadline. Missing links and failed downloads leave the track without artwork.
+For `netsearch://` tracks, `get_vdj_folder` locates the main `database.xml`. Streaming XML parsing matches either a Song `FilePath` or Link `NetSearch` value, then reads the Link `Cover` URL. WinHTTP permits one redirect, uses one-second resolve, connect, send and receive timeouts, and shares a five-second overall deadline. XML DTD processing is prohibited, and file size, nesting depth and scan time are bounded.
 
-XML is read as a stream with DTD processing prohibited and limits on file size, nesting depth, and scan time. WIC validates images. Current limits are 10 MB (10,000,000 bytes), with width and height each capped at 5000 pixels. Oversized images are rejected rather than resized.
+WIC validates downloaded, cached or embedded image data. Inputs up to 20 MB are accepted for normalization. Artwork already within 10,000,000 bytes and 5000 pixels on either axis keeps its original encoded bytes. When either publication limit is exceeded, WIC proportionally resizes the image and encodes it as lossless PNG, reducing the dimensions again when necessary until the result fits both limits. Images that cannot be decoded or normalized are not published.
 
-Each task has an increasing ticket number. Track changes and disabling invalidate old work. The worker checks cancellation, and the publisher checks the ticket again. Valid image bytes are written to an `InMemoryRandomAccessStream` and supplied as an SMTC thumbnail through `RandomAccessStreamReference`. Bytes are retained only by objects needed for current processing and display; there is no historical artwork or URL cache.
+Publish Together is enabled by default. It retains the previous card for up to five seconds and publishes the new metadata and artwork in one update. Missing or timed-out artwork publishes an empty thumbnail. When disabled, metadata and progress are published first and artwork is applied when ready. A prepared thumbnail that survives a transient host validation failure is reused by the next valid poll; disabling Publish Together also consumes the matching prepared thumbnail, while an identity mismatch discards it.
 
-Each track visit gets one artwork attempt. Failed or cancelled tasks are not automatically resumed. A new track visit, re-enabling the plugin or re-enabling artwork sharing starts another attempt.
+Artwork failures are not retried periodically. Revisiting the track, re-enabling the plugin or re-enabling Share Cover creates a new attempt.
 
-WinRT asynchronous operations on the bridge thread use bounded waits of up to one second, checking the stop event at intervals of no more than 25 ms. GetResults is called only after successful completion. Timeout or shutdown requests cancellation without waiting for completion. An artwork write timeout drops that publication; a media-session validation timeout drops the navigation request; a session-manager initialization timeout uses the existing fallback. The artwork completion callback retains only the stream and writer, without accessing the plugin, so late completion does not use released resources.
+## Playback timeline and seeking
 
-## Playback progress sharing
-
-The built-in switches are registered in this order: Enable SMTC, Share Cover, Share Track Info, Share Progress, Enable Seeking. All five default to enabled and their settings are persisted by VirtualDJ. The progress switch is independent of the track identity revision, so toggling it does not reread text metadata or request artwork again.
-
-Timeline Mode is a built-in two-position knob registered after the five switches, defaulting to Original + Pitch. It does not change track identity or reread metadata or artwork. Changing the mode increments the seek revision and wakes the bridge, invalidating seeks queued under the old time base.
+Share Progress controls timeline publication, while Allow Seeking independently controls whether receivers may request a new position. Timeline Mode selects which time base is exposed to Windows.
 
 | Mode | Position and duration queries | SMTC PlaybackRate |
 | --- | --- | --- |
-| Original + Pitch | `deck N get_time 'elapsed' 'absolute'` and `deck N get_time 'total' 'absolute'` | The percentage returned by `deck N get_pitch_value`, divided by 100 |
+| Original + Pitch | `deck N get_time 'elapsed' 'absolute'` and `deck N get_time 'total' 'absolute'` | `deck N get_pitch_value` divided by 100 |
 | Adjusted | `deck N get_time 'elapsed'` and `deck N get_time 'total'` | Fixed at 1 |
 
-get_pitch_value returns a percentage: 100 converts to 1.0 and 106 to 1.06. It must not be passed directly as the Windows playback multiplier.
+Original + Pitch preserves the source media timeline and publishes the actual rate. Adjusted publishes the speed-adjusted position and duration with a rate of 1. Both modes reject reverse playback and convert VirtualDJ milliseconds to Windows 100 ns TimeSpan units.
 
-Both modes query reverse and convert milliseconds to Windows TimeSpan units of 100 ns. Original + Pitch preserves the media timeline and keeps duration unchanged by speed, matching original lyric timestamps. For a 300-second track at original position 100 seconds and speed 1.25, Original + Pitch publishes 100/300 seconds with rate 1.25; Adjusted publishes 80/240 seconds with rate 1. An invalid or nonpositive rate in Original + Pitch mode clears the timeline rather than guessing the speed.
+The bridge predicts progress from the last successful anchor, a monotonic clock and the published rate. Normal advancement and drift up to 100 ms do not republish. Track, mode, seek range, playback state, rate or duration changes publish immediately; greater drift triggers correction. There is no periodic forced position update.
 
-The implementation predicts progress from the last successful anchor, monotonic time and rate. Normal advancement and drift up to 100 ms do not republish. Track, mode, seek range, playback state, rate or duration changes and accepted seeks publish immediately. Drift above 100 ms triggers correction, without periodic forced publication. PlaybackRate is set only on first publication or rate changes. PlaybackRate follows the selected mode; position and duration receive no additional scaling. PlaybackStatus represents pauses; loops and Cue jumps follow the actual host position. Enable Seeking defaults to enabled and is registered after progress sharing; its short name is Seeking. When disabled, MinSeekTime and MaxSeekTime equal the current position. With both switches enabled, the seek range extends from zero to the duration.
+`PlaybackPositionChangeRequested` converts the requested position to a fraction of the published duration and queues it with the track identity and seek revision. Consecutive drag requests are coalesced. The bridge revalidates the source, track, switch state, duration and reverse state, then sends `deck N song_pos percentage%`. It does not apply PlaybackRate a second time and preserves playing or paused state.
 
-PlaybackPositionChangeRequested captures the shared mailbox and Windows session manager, without capturing the plugin object. It converts the requested position to a fraction using the published duration and queues the track identity and switch revision. Consecutive drag requests are coalesced to the latest request. Before execution, the bridge thread rechecks the source, track, switches, valid duration and reverse state, then sends `deck N song_pos percentage%`. Using the published duration preserves the requested fraction if speed changes while queued. The command preserves playing or paused state, and the timeline is refreshed in the same iteration. Switch changes invalidate queued seeks; shutdown removes the position event subscription.
+## Target history
 
-Both modes divide the requested position by the published duration without applying playback rate again. For a 300-second track at 1.25 times speed, requesting 150 seconds in Original + Pitch or 120 seconds in Adjusted produces `song_pos 50%`.
+After a new card is successfully published, the bridge queues it for `SMTC Target History` beside the DLL. With Share Text enabled, the write waits for complete metadata for up to two seconds. Metadata recovery, disabling Share Text, switching to another track, clearing the Deck or stopping the bridge flushes the pending entry. If the deadline expires, the entry uses the fields already obtained and falls back to the filename when no title is available. A separate visit identity prevents recovery republishing from appending the same visit twice while still allowing a later visit to the same track. Failed file writes remain queued and retry every five seconds in publication order; the queue is bounded to 1024 records.
 
-Disabling the switch clears the timeline and stops additional queries. Empty Decks, failed queries, unknown duration, invalid times, and reverse playback also clear progress. Publication errors affect only the timeline, preserving playback controls. Track path, settings revision and seek revision are checked after queries to discard stale source data.
+Files are named `YYYY-MM-DD.txt` using local dates. The first line is `HH:mm:ss Artist - Title`; the next line is the original track path. The bridge removes files older than seven days once per day and retries cleanup after one minute if maintenance fails.
 
 ## Error handling and logging
 
-A failed state update logs the error, clears published state, and suspends command acceptance. Later polls continue attempting updates. If the bridge thread exits entirely, the settings interface requests re-enabling. Re-enabling joins the exited thread and starts a replacement; there is no automatic restart loop. A failed artwork worker is restarted by the next artwork request.
+A failed SMTC update is logged, clears published state and disables request acceptance; later polls continue recovery attempts. If the bridge thread exits, the panel asks the user to re-enable SMTC. Re-enabling joins the stopped worker and creates a replacement. An artwork worker that exits is restarted by the next artwork request.
 
-`Logger.h` serializes writes to `SMTC.log` beside the DLL. Records include a UTC timestamp, level, category, process and thread IDs, and English content. If the next record would exceed 10 MiB, the file is cleared before writing. Open or write failures disable file logging without falling back to another directory. Logging failures do not block SMTC functionality.
+Bridge-thread WinRT operations use bounded waits that check the stop event every 25 ms or less. Results are read only after successful completion. Timeout or shutdown requests cancellation without waiting indefinitely.
 
-Progress logging emits a DEBUG summary approximately every 5 seconds while valid progress is available. valid_queries counts valid queries; publication_attempts counts attempted publications. Other counters distinguish identity or settings, state, rate and duration changes, drift corrections and accepted seeks. Reasons can overlap and must not be added together as the publication total. The summary also records mode, position, duration and the rate converted to a multiplier. No periodic summary is emitted without valid progress; write failures follow the common logging policy.
+`Logger.h` serializes English records to `SMTC.log` beside the DLL. Each record contains a UTC timestamp, severity, category, process ID, thread ID and message. If the next write would exceed 10 MiB, the file is cleared before that record is written. Open or write failures disable file logging without changing plugin behavior.
 
-## Information and artwork switches
-
-Disabling Share Track Info clears the published title, artist and album and stops text tag queries. Track paths and playback state remain available for control, timeline and artwork features. Re-enabling reads the current track metadata. Session validation compares the text that was actually published.
-
-Disabling Share Cover clears the thumbnail and cancels artwork retrieval. Re-enabling starts one retrieval for the current track. A separate revision rejects results from before disabling, including rapid off/on changes. The information switch does not affect artwork work. Neither switch changes the source settings revision.
+While valid progress is available, the Share Progress category writes a DEBUG summary about every five seconds. It records valid queries, publication attempts, update reasons, mode, position, duration and rate. Reason counters can overlap and must not be summed as a publication total.

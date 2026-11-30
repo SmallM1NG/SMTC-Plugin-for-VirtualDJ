@@ -6,6 +6,8 @@
 #include <mutex>
 #include <string>
 
+// 轻量单文件日志器。所有入口均 noexcept 或内部吞掉异常，日志故障不得影响媒体桥接。
+// Lightweight single-file logger. Failures never escape into the media bridge.
 namespace smtc {
 enum class LogLevel { Debug, Info, Warning, Error };
 inline const char* LevelName(LogLevel level) noexcept {
@@ -29,13 +31,14 @@ public:
     void Write(const char* line, DWORD length) {
         if (disabled_) return;
         if (path_.empty()) {
-            wchar_t buffer[32768]{};
+            std::wstring buffer(32768, L'\0');
             HMODULE module{};
             if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
                 reinterpret_cast<LPCWSTR>(&LevelName), &module)) return;
-            const DWORD count = GetModuleFileNameW(module, buffer, _countof(buffer));
-            if (!count || count >= _countof(buffer)) return;
-            path_ = buffer;
+            const DWORD count = GetModuleFileNameW(module, buffer.data(), static_cast<DWORD>(buffer.size()));
+            if (!count || count >= buffer.size()) return;
+            buffer.resize(count);
+            path_ = std::move(buffer);
             path_.resize(path_.find_last_of(L'\\') + 1);
             path_ += L"SMTC.log";
         }
@@ -76,8 +79,8 @@ inline LogSink& Logger() { static LogSink sink; return sink; }
 inline void CloseLog() noexcept {
     try { auto& sink = Logger(); std::lock_guard lock(sink.mutex); sink.Close(); } catch (...) {}
 }
-// 运行日志仅用英语，不记录曲名、路径、网址或本地化系统错误。
-// Write English logs only; omit track names, paths, URLs and localized system errors.
+// 运行日志仅用英语，不记录完整曲目路径、网址或本地化系统错误；封面缓存诊断会记录候选文件名。
+// Write English logs only; omit full track paths, URLs and localized system errors; cover-cache diagnostics include candidate filenames.
 inline void LogEvent(LogLevel level, const char* category, const char* format, ...) noexcept {
     try {
         char content[1536]{};

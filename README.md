@@ -7,14 +7,15 @@
 	<a href="https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/SmallM1NG/SMTC-Plugin-for-VirtualDJ?color=brightgreen&label=Latest&style=for-the-badge"></a>
 	<img alt="C++20" src="https://img.shields.io/badge/C%2B%2B-20-00599C.svg?logo=cplusplus&logoColor=white&style=for-the-badge">
 	<img alt="Windows x64" src="https://img.shields.io/badge/Windows-x64-0078D6.svg?logo=windows&logoColor=white&style=for-the-badge">
-	<img alt="VirtualDJ 8" src="https://img.shields.io/badge/VirtualDJ-8-E60000.svg?style=for-the-badge">
+	<img alt="VirtualDJ 2021+" src="https://img.shields.io/badge/VirtualDJ-2021%2B-E60000.svg?style=for-the-badge">
 	<a href="LICENSE"><img alt="License: GPLv3" src="https://img.shields.io/badge/License-GPLv3-red.svg?style=for-the-badge"></a>
 	<a href="https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/stargazers"><img alt="Stars" src="https://img.shields.io/github/stars/SmallM1NG/SMTC-Plugin-for-VirtualDJ?style=for-the-badge"></a>
 </p>
 
 <p align="center"><b>English</b> · <a href="README_zh.md">中文</a></p>
 
-<p align="center"><a href="#project-introduction">Project Introduction</a> · <a href="#feature-showcase">Feature Showcase</a> · <a href="#how-to-install">How to Install</a> · <a href="#how-to-use">How to Use</a> · <a href="#additional-information">Additional Information</a> · <a href="Docs/md/DEVELOPMENT.md">Development</a> · <a href="Docs/md/CHANGELOG.md">Changelog</a></p>
+<p align="center"><a href="#project-introduction">Project Introduction</a> · <a href="#feature-showcase">Feature Showcase</a> · <a href="#how-to-install">How to Install</a> · <a href="#how-to-use">How to Use</a> · <a href="#additional-information">Additional Information</a></p>
+<p align="center"><a href="Docs/md/FAQ.md">FAQ</a> · <a href="Docs/md/DEVELOPMENT.md">Development</a> · <a href="Docs/md/CHANGELOG.md">Changelog</a></p>
 
 ---
 
@@ -25,7 +26,7 @@ This plugin connects your VirtualDJ to Windows SMTC (System Media Transport Cont
 
 It shares the current track's title, artist, album, artwork, playback state, position and duration with Windows. System media buttons can control play, pause, previous track and next track, and applications supporting position control can request a seek. SMTC-compatible applications, such as Wallpaper Engine, can access this information or send playback commands.
 
-The plugin uses VirtualDJ's built-in settings interface and lets you choose Deck 1-4, Left, Right or Master as the source for track information and playback control.
+The plugin uses a dockable settings panel inside VirtualDJ and lets you choose Deck 1-4, Left, Right, Master or Current as the source for track information and playback control. Current is the default and follows the Deck that is actually being heard.
 
 Local artwork is read from embedded file tags. Artwork for online tracks is retrieved using cover links in VirtualDJ's main database.
 
@@ -46,7 +47,7 @@ This plugin supports only **VirtualDJ 2021 and later on Windows x64** and requir
 <ol>
 <li>
 
-Download the **dll** file from the latest [release](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/latest) (currently [v0.1.3](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/tag/v0.1.3)).
+Download the **dll** file from the latest [release](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/latest) (currently [v0.2.0](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/tag/v0.2.0)).
 
 </li>
 <li>
@@ -76,22 +77,26 @@ The plugin starts automatically with VirtualDJ by default. No manual activation 
 
 ### 2. Adjust Settings
 
-To adjust the source or other settings, find **SMTC** in the Master effects list and click the small gear icon next to it to open the built-in settings page.
+To adjust the source or other settings, find **SMTC** in the Master effects list and click the small gear icon next to it to open the plugin's dockable settings panel.
 
 <p align="center">
   <img src="Docs/imgs/settings.png" alt="SMTC settings entry reference">
 </p>
 
-The following five switches default to enabled. VirtualDJ restores previously saved settings.
-
 - **Enable SMTC**: Enable or disable the plugin's functionality.
+- **TARGET**: Show the Deck currently being published to SMTC. It displays `—` when no track is published.
+- **Pin**: Switch the settings panel between docked and floating display.
+- **X**: Close the settings panel without disabling SMTC.
 - **Share Cover**: Share artwork, enabled by default. Disabling clears artwork and cancels retrieval; re-enabling retrieves artwork for the current track.
-- **Share Track Info**: Share the title, artist and album, enabled by default. Disabling clears these fields and stops text tag queries; re-enabling reads the current track.
-- **Share Progress**: Enable or disable playback progress sharing, enabled by default. Position and duration follow Timeline Mode. Enable Enable Seeking to also allow position changes.
-- **Enable Seeking**: Allow seeking through SMTC, enabled by default. The short name in compact interfaces is Seeking. Requires Share Progress. Seeking preserves the playing or paused state.
-- **Timeline Mode**: Select the progress time base, defaulting to Original + Pitch. Original + Pitch shares the original position and duration with the actual playback rate, matching lyric timestamps. Adjusted shares speed-adjusted position and duration with a playback rate of 1.
-- **Source Deck**: Select Deck 1-4, Left, Right or Master as the source for track information and playback control.
+- **Share Text**: Share the title, artist and album, enabled by default. Disabling clears these fields and stops text tag queries; re-enabling reads the current track.
+- **Share Progress**: Enable or disable playback progress sharing, enabled by default. Position and duration follow Timeline Mode. Turn on Allow Seeking to also allow position changes.
+- **Allow Seeking**: Allow seeking through SMTC, enabled by default. Requires Share Progress. Seeking preserves the playing or paused state.
+- **Use Cover Cache**: Disabled by default. When enabled, a local track without usable embedded artwork also searches VirtualDJ's `Cache/Covers`. Online artwork retrieval is unchanged.
+- **Publish Together**: Enabled by default. It waits up to five seconds and publishes new track information with its cover in one update. A missing cover or timeout publishes the track without artwork. When disabled, track information is published immediately and the cover is added when ready.
+- **Source**: Select Deck 1-4, Left, Right, Master or Current as the source for track information and playback control. The default is Current. During Sandbox preview, every source keeps its last published track and playback state. Windows media commands resume when you leave Sandbox.
 - **Polling Interval**: Set how often track information and playback state are queried, at 100-1000 ms in 100 ms steps (10 options). The default is 100 ms. Shorter intervals provide faster updates but increase the number of queries.
+- **Volume Threshold**: In Current mode, a newly audible track takes over when its effective volume reaches this value (default 80%). Set it to 0% to admit any audible track. Lowering the volume after admission keeps the track selected while it remains audible. If all decks go off air, the last published track still follows its deck’s playback state and position while it remains loaded.
+- **Timeline Mode**: Select the progress time base, defaulting to Original + Pitch. Original + Pitch shares the original position and duration with the actual playback rate, matching lyric timestamps. Adjusted shares speed-adjusted position and duration with a playback rate of 1.
 
 Settings are saved automatically when VirtualDJ closes.
 
@@ -102,45 +107,13 @@ Settings are saved automatically when VirtualDJ closes.
 <a id="additional-information"></a>
 ## Additional Information 📚
 
-<p align="center"><a href="Docs/md/DEVELOPMENT.md">Development</a> · <a href="Docs/md/CHANGELOG.md">Changelog</a></p>
-
-### Additional Notes 💡
-
-#### 1. Why do some tracks have no artwork?
-
-Local tracks use only artwork embedded in file tags. Online tracks require a valid cover link in VirtualDJ's main database, which the plugin uses to download the artwork automatically.
-
-If no artwork is found, a download fails or an image exceeds the limits, the plugin leaves the artwork empty without periodic retries. Switching away and back, re-enabling the plugin or re-enabling Share Cover triggers another attempt.
-
-#### 2. Why do edited track tags not update immediately?
-
-The title, artist and album are read only when the track changes, the source changes, the plugin is re-enabled or Share Track Info is re-enabled.
-
-#### 3. Which list do previous and next follow?
-
-Track navigation follows the current song list in the VirtualDJ browser. VirtualDJ determines what happens at list boundaries and whether a playing track can be replaced.
-
-#### 4. How is playback progress shared and controlled?
-
-With Share Progress enabled, the plugin polls actual progress while receivers advance from the published anchor and rate. State or timeline changes are published immediately; position drift above 100 ms triggers correction. Polling Interval controls how often queries run; the default is 100 ms. Timeline Mode defaults to Original + Pitch, sharing the original media timeline and actual playback rate. Adjusted shares position and duration adjusted for the speed in VirtualDJ, with a playback rate of 1.
-
-For a 300-second track played at 1.25 times speed, Original + Pitch publishes a duration of 300 seconds and a rate of 1.25; Adjusted publishes 240 seconds and a rate of 1. How lyric applications extrapolate position using the rate depends on their implementation.
-
-With Enable Seeking also enabled, compatible applications can request a seek through SMTC. In either mode, the plugin seeks by the ratio of the requested position to the published duration, without applying the playback rate again and preserves the playing or paused state. Disabling position control leaves progress sharing available; disabling progress sharing also prevents seeking.
-
-The application reading SMTC decides whether to show a progress bar and how clicks or dragging behave. Empty Decks, unknown duration and reverse playback do not expose progress or seeking.
-
-#### 5. Where can I find the log?
-
-Logs are saved as **SMTC.log** in the same folder as the DLL.
-
-Logs are written in English and include UTC timestamps, entry types and detailed messages. While valid progress is available, a summary approximately every 5 seconds records valid queries, publication attempts, update reasons, mode, position, duration and playback rate. Reason counts may overlap. Once the log exceeds 10 MB, it is cleared and writing starts again.
+<p align="center"><a href="Docs/md/FAQ.md">FAQ</a> · <a href="Docs/md/DEVELOPMENT.md">Development</a> · <a href="Docs/md/CHANGELOG.md">Changelog</a></p>
 
 ---
 
 ### Bug Reports 😨
 
-Please describe the issue in detail: what happens, whether it can be reproduced, and provide the SMTC plugin version, Windows version, steps to reproduce, relevant screenshots and the log file.
+Please describe the issue in detail: what happens, whether it can be reproduced, and provide the SMTC plugin version, VirtualDJ version, Windows version, steps to reproduce, relevant screenshots and the log file.
 
 ---
 

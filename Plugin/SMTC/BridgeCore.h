@@ -1,6 +1,8 @@
-﻿#pragma once
+#pragma once
 
 #include <algorithm>
+#include <array>
+#include <vector>
 #include <cmath>
 #include <cstdint>
 #include <string>
@@ -8,7 +10,13 @@
 #include <optional>
 #include <charconv>
 
+// 与 VirtualDJ SDK 和 WinRT 无关的核心规则。
+// 这里集中保存来源映射、Current 选择、曲目身份、时间轴和命令校验，便于独立验证。
+// Core rules independent of the VirtualDJ SDK and WinRT.
+// Source mapping, Current selection, track identity, timelines and command validation stay testable here.
 namespace smtc {
+// 一次宿主采样的统一结果。loaded、empty 和 detached 分别表达可用、确认为空和保留显示但不可控制。
+// Unified host snapshot. loaded, empty and detached mean available, confirmed empty, and display-only respectively.
 struct Track {
     // 区分已加载、明确空 Deck 和查询失败，防止失败被误当成可控制的空 Deck。
     // Distinguish loaded, confirmed-empty and failed-query decks so failures cannot enable controls.
@@ -19,17 +27,58 @@ struct Track {
     bool metadataRead = false;
     std::string path, title, artist, album;
     unsigned revision = 0;
+    bool detached = false; // 无法核实原曲时保留显示并禁止控制。 / Retain the card and block controls if the original track cannot be verified.
+
+    bool SameMedia(const Track& other) const noexcept {
+        return loaded && other.loaded && revision == other.revision && path == other.path;
+    }
 
     bool SameIdentity(const Track& other) const noexcept {
         return deck == other.deck && loaded == other.loaded && empty == other.empty && path == other.path && revision == other.revision;
     }
 };
 
+inline constexpr int CurrentSource = 7;
+inline constexpr float MasterPosition = 6.f / 7.f;
 inline int DeckFromSlider(float value) noexcept {
     if (!std::isfinite(value)) return 0;
-    const int selection = static_cast<int>(std::lround(std::clamp(value, 0.f, 1.f) * 6.f));
-    return selection == 6 ? 0 : selection + 1; // 0 为 Master，5 为 Left，6 为 Right。 / 0 is Master, 5 is Left and 6 is Right.
+    const int selection = static_cast<int>(std::lround(std::clamp(value, 0.f, 1.f) * 7.f));
+    if (selection == 7) return CurrentSource;
+    return selection == 6 ? 0 : selection + 1;
 }
+
+struct DeckSample {
+    std::string path;
+    bool audible = false;
+    int volume = 0;
+};
+// Current 模式的候选队列。新达到准入条件的曲目进入队尾，队尾即当前来源。
+// Candidate queue for Current mode. Newly admitted tracks enter at the back, which is the active source.
+struct CurrentSelector {
+    std::array<DeckSample, 4> samples;
+    struct Candidate { int deck; std::string path; };
+    std::vector<Candidate> queue;
+
+    bool Contains(int deck, const std::string& path) const {
+        return std::any_of(queue.begin(), queue.end(), [&](const Candidate& c) {
+            return c.deck == deck && c.path == path;
+        });
+    }
+    int Select(int threshold) {
+        std::erase_if(queue, [&](const Candidate& c) {
+            const auto& s = samples[c.deck - 1];
+            return !s.audible || s.path != c.path;
+        });
+        // 同轮入队时编号最小者在队尾；已入队者只按可听状态和路径留队。
+        // Append lower decks last on a tie; admitted tracks stay until inaudible or replaced.
+        for (int deck = 4; deck >= 1; --deck) {
+            const auto& s = samples[deck - 1];
+            if (s.audible && !s.path.empty() && s.volume >= threshold && !Contains(deck, s.path))
+                queue.push_back({deck, s.path});
+        }
+        return queue.empty() ? 0 : queue.back().deck;
+    }
+};
 
 inline constexpr float DefaultPollingValue = 0.f;
 inline unsigned PollingMilliseconds(float value) noexcept {
@@ -78,6 +127,8 @@ struct TimelineAnchor {
 };
 
 enum class Action { Play, Pause, Next, Previous, Seek };
+// Windows 回调创建的不可变请求快照；执行前仍需与最新 Track 再次核对。
+// Immutable request snapshot created by a Windows callback; it is revalidated against the latest Track before execution.
 struct Request {
     Action action;
     Track target;
@@ -88,7 +139,7 @@ struct Request {
 
 inline bool MatchesPublishedMetadata(const Track& track, const std::string& title,
     const std::string& artist, const std::string& album) noexcept {
-    if (track.empty) return title == "No track loaded";
+    if (track.empty) return title.empty() && artist.empty() && album.empty();
     return track.loaded && title == track.title && artist == track.artist && album == track.album;
 }
 
@@ -96,7 +147,7 @@ inline std::string CommandFor(const Request& request, const Track& current,
     bool enabled, bool controls) {
     // 请求绑定入队时的歌曲和设置修订；过期请求不得控制新歌曲。
     // Bind requests to track identity and settings revision; stale requests must not control a new track.
-    if (!enabled || !controls || (!current.loaded && !current.empty) || current.deck < 1 ||
+    if (!enabled || !controls || current.detached || request.target.detached || (!current.loaded && !current.empty) || current.deck < 1 ||
         !request.target.SameIdentity(current)) return {};
     const auto prefix = "deck " + std::to_string(current.deck);
     switch (request.action) {

@@ -2,6 +2,31 @@
 
 **English** · [中文](CHANGELOG_zh.md)
 
+## v0.2.0
+
+### 🤨 What's Changed
+
+#### ✨ Added
+
+- Replaced the settings interface with XML and added a dockable 220 × 360 custom settings panel.
+- Added a TARGET Deck number showing the Deck actually published to SMTC.
+- Added the Current source. It selects from Decks 1-4 using audible state and an adjustable volume threshold.
+- Added Use Cover Cache. When enabled, local tracks without embedded artwork can retrieve artwork from VirtualDJ's `Cache/Covers` directory.
+- Added Publish Together. When enabled, it waits up to 5 seconds and publishes metadata with its artwork. When disabled, metadata is published immediately and artwork is added when ready.
+- Added automatic resizing for oversized artwork.
+- Added a dated `SMTC Target History` folder beside the DLL. It records published track information and time, and automatically removes files older than 7 days.
+
+#### ⚡ Improved
+
+- Improved metadata recovery by retaining successful fields, retrying incomplete host queries at most once per second and revalidating track identity after multi-field reads.
+- Improved Current and Sandbox handling so preview tracks do not publish a new SMTC target.
+
+#### 🐛 Fixed
+
+- Fixed stale text, artwork and timeline remaining visible after all Decks were cleared.
+- Fixed prepared artwork being lost when toggling Publish Together or when final host validation temporarily failed.
+- Fixed partial metadata failures replacing already valid title, artist or album fields with incomplete values.
+
 ## v0.1.3
 
 ### 🤨 What's Changed
