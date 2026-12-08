@@ -112,7 +112,6 @@
     <ClInclude Include="Cover.h" />
     <ClInclude Include="BridgeCore.h" />
     <ClInclude Include="vdjPlugin8.h" />
-    <ClInclude Include="vdjDsp8.h" />
     <None Include="SMTC.def" />
   </ItemGroup>
   <PropertyGroup>
