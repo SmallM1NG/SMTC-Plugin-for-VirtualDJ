@@ -32,6 +32,8 @@
 
 > 本项目以 [GPLv3](LICENSE) 开源, 使用, 修改或分发时请遵守该协议.
 
+> 在找 Discord RPC 插件? 请前往 [Discord RPC Plugin for VirtualDJ](https://github.com/SmallM1NG/Discord-RPC-Plugin-for-VirtualDJ).
+
 <a id="功能展示"></a>
 ## 功能展示 ✨
 

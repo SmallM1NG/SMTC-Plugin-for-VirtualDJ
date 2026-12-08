@@ -32,6 +32,8 @@ Local covers are read from embedded file tags. Covers for online tracks are retr
 
 > This project is open source under [GPLv3](LICENSE). Please comply with the license when using, modifying or distributing it.
 
+> Looking for the Discord RPC plugin? Check out [Discord RPC Plugin for VirtualDJ](https://github.com/SmallM1NG/Discord-RPC-Plugin-for-VirtualDJ).
+
 <a id="feature-showcase"></a>
 ## Feature Showcase ✨
 
