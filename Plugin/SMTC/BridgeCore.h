@@ -110,19 +110,140 @@ inline std::optional<Timeline> MakeTimeline(double positionMs, double durationMs
         duration >= static_cast<double>((std::numeric_limits<std::int64_t>::max)())) return {};
     return Timeline{static_cast<std::int64_t>(position), static_cast<std::int64_t>(duration), playbackRate};
 }
-// 按上次成功发布的锚点预测位置，避免小幅查询误差反复覆盖接收端进度。
-// Predict from the last published anchor so small query errors do not repeatedly reset receiver progress.
+enum class TimelineSyncMode : int {
+    Seconds1 = 0,
+    Seconds2 = 1,
+    Seconds3 = 2,
+    Seconds4 = 3,
+    Seconds5 = 4,
+    Beats4 = 5,
+    Beats8 = 6
+};
+
+inline constexpr float DefaultTimelineSyncValue = 5.f / 6.f; // 默认 4 Beats / Default 4 Beats
+inline constexpr double kDefaultPeriodicSyncSeconds = 5.0;
+inline constexpr double kMinBeatSyncSeconds = 1.0;
+inline constexpr double kMaxBeatSyncSeconds = 10.0;
+
+inline TimelineSyncMode TimelineSyncFromSlider(float value) noexcept {
+    if (!std::isfinite(value)) return TimelineSyncMode::Beats4;
+    const int selection = static_cast<int>(std::lround(std::clamp(value, 0.f, 1.f) * 6.f));
+    switch (selection) {
+    case 0: return TimelineSyncMode::Seconds1;
+    case 1: return TimelineSyncMode::Seconds2;
+    case 2: return TimelineSyncMode::Seconds3;
+    case 3: return TimelineSyncMode::Seconds4;
+    case 4: return TimelineSyncMode::Seconds5;
+    case 6: return TimelineSyncMode::Beats8;
+    case 5:
+    default: return TimelineSyncMode::Beats4;
+    }
+}
+
+inline const char* TimelineSyncName(TimelineSyncMode mode) noexcept {
+    switch (mode) {
+    case TimelineSyncMode::Seconds1: return "1 s";
+    case TimelineSyncMode::Seconds2: return "2 s";
+    case TimelineSyncMode::Seconds3: return "3 s";
+    case TimelineSyncMode::Seconds4: return "4 s";
+    case TimelineSyncMode::Seconds5: return "5 s";
+    case TimelineSyncMode::Beats8: return "8 Beats";
+    case TimelineSyncMode::Beats4:
+    default: return "4 Beats";
+    }
+}
+
+inline bool TimelineSyncUsesBeats(TimelineSyncMode mode) noexcept {
+    return mode == TimelineSyncMode::Beats4 || mode == TimelineSyncMode::Beats8;
+}
+
+inline double TimelineSyncBeats(TimelineSyncMode mode) noexcept {
+    return mode == TimelineSyncMode::Beats8 ? 8.0 : 4.0;
+}
+
+inline double FixedPeriodicSyncSeconds(TimelineSyncMode mode) noexcept {
+    switch (mode) {
+    case TimelineSyncMode::Seconds1: return 1.0;
+    case TimelineSyncMode::Seconds2: return 2.0;
+    case TimelineSyncMode::Seconds3: return 3.0;
+    case TimelineSyncMode::Seconds4: return 4.0;
+    case TimelineSyncMode::Seconds5: return 5.0;
+    default: return kDefaultPeriodicSyncSeconds;
+    }
+}
+
+enum class PeriodicSyncTrigger {
+    None = 0,
+    FixedInterval,
+    BeatBar,
+    SlowCap,
+    BeatFallback
+};
+
+inline const char* PeriodicSyncTriggerName(PeriodicSyncTrigger trigger) noexcept {
+    switch (trigger) {
+    case PeriodicSyncTrigger::FixedInterval: return "periodic";
+    case PeriodicSyncTrigger::BeatBar: return "periodic(beat)";
+    case PeriodicSyncTrigger::SlowCap: return "periodic(cap)";
+    case PeriodicSyncTrigger::BeatFallback: return "periodic(fallback)";
+    case PeriodicSyncTrigger::None:
+    default: return "none";
+    }
+}
+
+// 按上次成功发布的锚点预测位置，避免小幅查询误差反复覆盖接收端进度；播放期间按设定周期或小节拍位定期同步。
+// Predict from the last published anchor so small query errors do not reset receiver progress; refresh periodically by time or beat grid during playback.
 struct TimelineAnchor {
     Timeline value;
     double sampledAt = 0;
     bool playing = false;
-    bool NeedsUpdate(const Timeline& next, bool nextPlaying, double now) const noexcept {
-        if (next.duration != value.duration || next.playbackRate != value.playbackRate ||
-            nextPlaying != playing) return true;
+    std::optional<double> beatPos;
+
+    PeriodicSyncTrigger PeriodicSyncReason(bool nextPlaying, double now,
+        TimelineSyncMode mode = TimelineSyncMode::Seconds5,
+        std::optional<double> currentBeatPos = std::nullopt) const noexcept {
+        if (!playing || !nextPlaying) return PeriodicSyncTrigger::None;
+        const double elapsed = now - sampledAt;
+        if (elapsed < 0.0) return PeriodicSyncTrigger::None;
+        if (!TimelineSyncUsesBeats(mode)) {
+            return elapsed >= FixedPeriodicSyncSeconds(mode)
+                ? PeriodicSyncTrigger::FixedInterval : PeriodicSyncTrigger::None;
+        }
+        if (elapsed < kMinBeatSyncSeconds) return PeriodicSyncTrigger::None;
+        if (elapsed >= kMaxBeatSyncSeconds) return PeriodicSyncTrigger::SlowCap;
+        if (beatPos && currentBeatPos && std::isfinite(*beatPos) && std::isfinite(*currentBeatPos)) {
+            if (std::abs(*currentBeatPos - *beatPos) > 1e-6) {
+                // 使用 std::floor 保证首拍之前的负拍位也能按等宽 4/8 拍小节划分。
+                // Use std::floor so negative beat positions before beat 1 divide into uniform 4/8-beat bars.
+                const double beats = TimelineSyncBeats(mode);
+                return std::floor(*currentBeatPos / beats) != std::floor(*beatPos / beats)
+                    ? PeriodicSyncTrigger::BeatBar : PeriodicSyncTrigger::None;
+            }
+        }
+        return elapsed >= kDefaultPeriodicSyncSeconds
+            ? PeriodicSyncTrigger::BeatFallback : PeriodicSyncTrigger::None;
+    }
+    bool PeriodicSyncDue(bool nextPlaying, double now,
+        TimelineSyncMode mode = TimelineSyncMode::Seconds5,
+        std::optional<double> currentBeatPos = std::nullopt) const noexcept {
+        return PeriodicSyncReason(nextPlaying, now, mode, currentBeatPos) != PeriodicSyncTrigger::None;
+    }
+    double DriftMs(const Timeline& next, double now) const noexcept {
         const double predicted = std::clamp(static_cast<double>(value.position) +
             (playing ? std::max(0.0, now - sampledAt) * 10000000.0 * value.playbackRate : 0.0),
             0.0, static_cast<double>(value.duration));
-        return std::abs(static_cast<double>(next.position) - predicted) > 1000000.0;
+        return (static_cast<double>(next.position) - predicted) / 10000.0;
+    }
+    bool HasDrift(const Timeline& next, double now) const noexcept {
+        return std::abs(DriftMs(next, now)) > 100.0;
+    }
+    bool NeedsUpdate(const Timeline& next, bool nextPlaying, double now,
+        TimelineSyncMode mode = TimelineSyncMode::Seconds5,
+        std::optional<double> currentBeatPos = std::nullopt) const noexcept {
+        if (next.duration != value.duration || next.playbackRate != value.playbackRate ||
+            nextPlaying != playing) return true;
+        if (PeriodicSyncDue(nextPlaying, now, mode, currentBeatPos)) return true;
+        return HasDrift(next, now);
     }
 };
 

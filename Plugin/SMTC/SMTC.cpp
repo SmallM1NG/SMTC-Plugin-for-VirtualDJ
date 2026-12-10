@@ -72,7 +72,7 @@ void CleanTargetHistory(const fs::path& directory, const SYSTEMTIME& now) {
 std::atomic<bool> g_owned{false};
 // 发布时更新此版本；按钮文字和 Release 地址自动跟随。
 // Update this version for each release; the button label and release URL follow it.
-constexpr char kVersion[] = "0.2.0";
+constexpr char kVersion[] = "0.2.1";
 const std::string kVersionTag = std::string("v") + kVersion;
 const std::string kVersionLabel = std::string("Version ") + kVersionTag;
 const std::string kReleaseUrl =
@@ -98,9 +98,25 @@ enum ParameterId : int {
     PollingParameter,
     VolumeThresholdParameter,
     TimelineParameter,
+    TimelineSyncParameter,
     DeveloperParameter,
     VersionParameter
 };
+
+std::string FormatClockMs(double ms) {
+    if (!std::isfinite(ms) || ms < 0.0) return "--:--.--";
+    const auto totalCentis = static_cast<std::int64_t>(std::llround(ms / 10.0));
+    const auto centis = totalCentis % 100;
+    const auto totalSec = totalCentis / 100;
+    const auto sec = totalSec % 60;
+    const auto totalMin = totalSec / 60;
+    const auto min = totalMin % 60;
+    const auto hours = totalMin / 60;
+    char buf[32]{};
+    if (hours > 0) sprintf_s(buf, "%lld:%02lld:%02lld.%02lld", hours, min, sec, centis);
+    else sprintf_s(buf, "%02lld:%02lld.%02lld", min, sec, centis);
+    return buf;
+}
 
 void Log(const char* message, HRESULT hr = S_OK) noexcept {
     if (hr == S_OK) smtc::LogEvent(smtc::LogLevel::Info, "Bridge", "%s", message);
@@ -263,6 +279,7 @@ public:
             check_hresult(DeclareParameterSlider(&polling_, PollingParameter, "Polling Interval", "Polling Interval", smtc::DefaultPollingValue));
             check_hresult(DeclareParameterSlider(&volumeThreshold_, VolumeThresholdParameter, "Volume Threshold", "Volume Threshold", .8f));
             check_hresult(DeclareParameterSlider(&timeMode_, TimelineParameter, "Timeline Mode", "Timeline Mode", 0.f));
+            check_hresult(DeclareParameterSlider(&timelineSync_, TimelineSyncParameter, "Timeline Sync", "Timeline Sync", smtc::DefaultTimelineSyncValue));
             check_hresult(DeclareParameterButton(&developerButton_, DeveloperParameter, kDeveloperLabel, kDeveloperLabel));
             check_hresult(DeclareParameterButton(&versionButton_, VersionParameter, kVersionLabel.c_str(), kVersionTag.c_str()));
             PublishSettings();
@@ -305,7 +322,8 @@ public:
             timelinePublished_ = false;
             progressLogAt_ = 0;
             progressPolls_ = progressPublications_ = progressStateChanges_ = progressRateChanges_ = 0;
-            progressDurationChanges_ = progressDriftCorrections_ = progressIdentityChanges_ = progressForcedSeeks_ = 0;
+            progressDurationChanges_ = progressDriftCorrections_ = progressPeriodicSyncs_ = 0;
+            progressIdentityChanges_ = progressForcedSeeks_ = 0;
             progressFailed_ = false;
             PublishSettings();
             mailbox_ = std::make_shared<Mailbox>();
@@ -321,7 +339,16 @@ public:
             workerRunning_.store(true);
             worker_ = std::thread([this] { Run(); });
             Log("Enable SMTC: worker started");
-            smtc::LogEvent(smtc::LogLevel::Info, "Lifecycle", "SMTC enabled; source=%s; polling interval=%u ms; platform=64-bit; timestamps=UTC", SourceName(smtc::DeckFromSlider(deck_)), pollingMs_.load());
+            smtc::LogEvent(smtc::LogLevel::Info, "Lifecycle",
+                "=== Session started: SMTC v%s (x64, UTC) ===", kVersion);
+            smtc::LogEvent(smtc::LogLevel::Info, "Lifecycle",
+                "Config: source=%s polling=%ums volume_threshold=%d%% timeline_mode=%s timeline_sync=%s features=[cover=%s text=%s progress=%s seek=%s cache=%s together=%s]",
+                SourceName(smtc::DeckFromSlider(deck_)), pollingMs_.load(), thresholdPercent_.load(),
+                originalTime_.load() ? "Original + Pitch" : "Adjusted",
+                smtc::TimelineSyncName(timelineSyncMode_.load()),
+                shareCover_ ? "on" : "off", shareInfo_ ? "on" : "off",
+                shareProgress_ ? "on" : "off", allowSeeking_ ? "on" : "off",
+                coverCache_ ? "on" : "off", publishTogether_ ? "on" : "off");
             return S_OK;
         } catch (...) {
             const HRESULT error = to_hresult();
@@ -373,6 +400,7 @@ public:
             return S_OK;
         }
         if (id == TimelineParameter) timeMode_ = std::isfinite(timeMode_) ? std::clamp(timeMode_, 0.f, 1.f) : 0.f;
+        if (id == TimelineSyncParameter) timelineSync_ = std::isfinite(timelineSync_) ? std::clamp(timelineSync_, 0.f, 1.f) : smtc::DefaultTimelineSyncValue;
         if (id == VolumeThresholdParameter) volumeThreshold_ = std::isfinite(volumeThreshold_) ? std::clamp(volumeThreshold_, 0.f, 1.f) : .8f;
         if (id == CoverParameter) shareCover_ = shareCover_ != 0;
         if (id == TextParameter) shareInfo_ = shareInfo_ != 0;
@@ -422,6 +450,10 @@ public:
         }
         if (id == TimelineParameter) {
             _snprintf_s(text, size, _TRUNCATE, "%s", smtc::OriginalTimeFromSlider(timeMode_) ? "Original + Pitch" : "Adjusted");
+            return S_OK;
+        }
+        if (id == TimelineSyncParameter) {
+            _snprintf_s(text, size, _TRUNCATE, "%s", smtc::TimelineSyncName(smtc::TimelineSyncFromSlider(timelineSync_)));
             return S_OK;
         }
         if (id == CoverCacheParameter || id == PublishTogetherParameter) {
@@ -475,12 +507,12 @@ private:
     smtc::Track timelineTrack_;
     unsigned timelineRevision_ = 0;
     bool forceTimeline_ = false;
-    // 进度日志每五秒汇总，避免逐帧写入影响播放。
-    // Summarize progress logs every five seconds to avoid per-frame disk writes.
+    // 进度日志跟随时间轴发布输出，并记录距上次发布的轮询次数和间隔。
+    // Emit progress logs on timeline publication, recording polls and elapsed time since the previous publication.
     double progressLogAt_ = 0;
     unsigned progressPolls_ = 0, progressPublications_ = 0;
     unsigned progressStateChanges_ = 0, progressRateChanges_ = 0;
-    unsigned progressDurationChanges_ = 0, progressDriftCorrections_ = 0;
+    unsigned progressDurationChanges_ = 0, progressDriftCorrections_ = 0, progressPeriodicSyncs_ = 0;
     unsigned progressIdentityChanges_ = 0, progressForcedSeeks_ = 0;
 
     bool progressFailed_ = false;
@@ -492,6 +524,8 @@ private:
     // Source, polling and Current-selection state.
     float timeMode_ = 0.f;
     std::atomic<bool> originalTime_{true};
+    float timelineSync_ = smtc::DefaultTimelineSyncValue;
+    std::atomic<smtc::TimelineSyncMode> timelineSyncMode_{smtc::TimelineSyncMode::Beats4};
     float deck_ = 1.f, polling_ = smtc::DefaultPollingValue;
     float volumeThreshold_ = .8f;
     std::atomic<int> thresholdPercent_{80};
@@ -582,10 +616,14 @@ private:
         if (progressChanged || seekingChanged || modeChanged) seekRevision_.fetch_add(1);
         if (modeChanged) smtc::LogEvent(smtc::LogLevel::Info, "Settings",
             "Timeline Mode changed; mode=%s", original ? "Original + Pitch" : "Adjusted");
+        const auto syncMode = smtc::TimelineSyncFromSlider(timelineSync_);
+        const bool syncChanged = timelineSyncMode_.exchange(syncMode) != syncMode;
+        if (syncChanged) smtc::LogEvent(smtc::LogLevel::Info, "Settings",
+            "Timeline Sync changed; mode=%s", smtc::TimelineSyncName(syncMode));
         if (seekingChanged) smtc::LogEvent(smtc::LogLevel::Info, "Settings",
             "Allow Seeking changed; state=%s", allowSeeking_ ? "Enabled" : "Disabled");
         return (previous & 0xffffu) != selection || intervalChanged || progressChanged ||
-            seekingChanged || oldFlags != flags || modeChanged || publishTogetherChanged || coverCacheChanged || thresholdChanged;
+            seekingChanged || oldFlags != flags || modeChanged || syncChanged || publishTogetherChanged || coverCacheChanged || thresholdChanged;
     }
 
     void Wake() noexcept { std::lock_guard lock(runtimeMutex_); if (mailbox_) SetEvent(mailbox_->wake); }
@@ -1012,7 +1050,7 @@ private:
 
     // ---------- 时间轴与播放位置 / Timeline and seeking ----------
 
-    void ClearTimeline(const SystemMediaTransportControls& controls) {
+    void ClearTimeline(const SystemMediaTransportControls& controls, const char* reason = "cleared") {
         if (mailbox_) { std::lock_guard lock(mailbox_->mutex); mailbox_->seekDuration = 0; }
         if (!timelinePublished_) return;
         SystemMediaTransportControlsTimelineProperties timeline;
@@ -1024,16 +1062,22 @@ private:
         controls.UpdateTimelineProperties(timeline);
         controls.PlaybackRate(1.0);
         timelinePublished_ = false;
+        progressLogAt_ = 0;
+        progressPolls_ = 0;
+        smtc::LogEvent(smtc::LogLevel::Debug, "Progress", "Timeline cleared; reason=%s", reason);
     }
 
     void UpdateProgress(const SystemMediaTransportControls& controls, const smtc::Track& track) {
-        if (!progressEnabled_.load() || !track.loaded) { ClearTimeline(controls); return; }
+        if (!progressEnabled_.load() || !track.loaded) {
+            ClearTimeline(controls, !progressEnabled_.load() ? "disabled" : "unloaded");
+            return;
+        }
         const unsigned settings = settings_.load();
         const unsigned seekRevision = seekRevision_.load();
         const bool seekable = seekingEnabled_.load() && !track.detached;
         const bool original = originalTime_.load();
         const auto prefix = "deck " + std::to_string(track.deck) + " ";
-        if (track.revision != (settings >> 16)) { ClearTimeline(controls); return; }
+        if (track.revision != (settings >> 16)) { ClearTimeline(controls, "revision_mismatch"); return; }
         const double sampledAt = std::chrono::duration<double>(
             std::chrono::steady_clock::now().time_since_epoch()).count();
         double position{}, duration{}, reverse{}, rate = 1.0;
@@ -1061,31 +1105,55 @@ private:
         double loaded{};
         if (!values || (!track.detached && (!Number(prefix + "loaded", loaded) || !loaded ||
             Text(prefix + "get_filepath") != track.path)) || settings_.load() != settings ||
-            !progressEnabled_.load() || seekRevision_.load() != seekRevision) { ClearTimeline(controls); return; }
+            !progressEnabled_.load() || seekRevision_.load() != seekRevision) {
+            ClearTimeline(controls, !values ? "invalid_or_reverse" : "validation_changed");
+            return;
+        }
         if (mailbox_ && WaitForSingleObject(mailbox_->stop, 0) == WAIT_OBJECT_0) return;
+        const auto syncMode = timelineSyncMode_.load();
+        std::optional<double> currentBeatPos;
+        if (!track.detached && smtc::TimelineSyncUsesBeats(syncMode)) {
+            double beatPosValue{};
+            if (Number(prefix + "get_beatpos", beatPosValue)) currentBeatPos = beatPosValue;
+        }
+        if (timelinePublished_ && !timelineAnchor_.beatPos && currentBeatPos &&
+            timelineTrack_.SameIdentity(track) && timelineRevision_ == seekRevision) {
+            // 从固定秒数切到节拍同步或拍位恢复时补齐初始拍位锚点，避免首轮退回 5 秒兜底。
+            // Seed the beat anchor when switching from fixed-second sync or when beatpos becomes available.
+            timelineAnchor_.beatPos = currentBeatPos;
+        }
         const bool publish = !timelinePublished_ || forceTimeline_ ||
             !timelineTrack_.SameIdentity(track) || timelineTrack_.detached != track.detached || timelineRevision_ != seekRevision ||
-            timelineAnchor_.NeedsUpdate(*values, track.playing, sampledAt);
+            timelineAnchor_.NeedsUpdate(*values, track.playing, sampledAt, syncMode, currentBeatPos);
         ++progressPolls_;
         if (!progressLogAt_) progressLogAt_ = sampledAt;
         if (publish && SandboxReported()) return;
         if (publish) {
+            const bool wasPublished = timelinePublished_;
+            const bool identityChanged = !wasPublished || !timelineTrack_.SameIdentity(track) || timelineRevision_ != seekRevision;
+            const bool sameTimeline = wasPublished && !identityChanged;
+            const bool detachedChanged = sameTimeline && timelineTrack_.detached != track.detached;
+            const bool forcedSeek = forceTimeline_;
+            const bool stateChanged = sameTimeline && timelineAnchor_.playing != track.playing;
+            const bool rateChanged = sameTimeline && timelineAnchor_.value.playbackRate != values->playbackRate;
+            const bool durationChanged = sameTimeline && timelineAnchor_.value.duration != values->duration;
+            const auto periodicTrigger = sameTimeline
+                ? timelineAnchor_.PeriodicSyncReason(track.playing, sampledAt, syncMode, currentBeatPos)
+                : smtc::PeriodicSyncTrigger::None;
+            const bool periodicDue = periodicTrigger != smtc::PeriodicSyncTrigger::None;
+            const double driftMs = sameTimeline ? timelineAnchor_.DriftMs(*values, sampledAt) : 0.0;
+            const bool driftCorrected = sameTimeline && !stateChanged && !rateChanged && !durationChanged &&
+                std::abs(driftMs) > 100.0;
+
             ++progressPublications_;
-            if (!timelinePublished_ || !timelineTrack_.SameIdentity(track) || timelineRevision_ != seekRevision)
-                ++progressIdentityChanges_;
-            if (forceTimeline_) ++progressForcedSeeks_;
-            if (timelinePublished_) {
-                const bool stateChanged = timelineAnchor_.playing != track.playing;
-                const bool rateChanged = timelineAnchor_.value.playbackRate != values->playbackRate;
-                const bool durationChanged = timelineAnchor_.value.duration != values->duration;
-                if (stateChanged) ++progressStateChanges_;
-                if (rateChanged) ++progressRateChanges_;
-                if (durationChanged) ++progressDurationChanges_;
-                if (!stateChanged && !rateChanged && !durationChanged &&
-                    timelineAnchor_.NeedsUpdate(*values, track.playing, sampledAt)) ++progressDriftCorrections_;
-            }
-        }
-        if (publish) {
+            if (identityChanged) ++progressIdentityChanges_;
+            if (forcedSeek) ++progressForcedSeeks_;
+            if (stateChanged) ++progressStateChanges_;
+            if (rateChanged) ++progressRateChanges_;
+            if (durationChanged) ++progressDurationChanges_;
+            if (periodicDue) ++progressPeriodicSyncs_;
+            if (driftCorrected) ++progressDriftCorrections_;
+
             const auto status = track.playing ? MediaPlaybackStatus::Playing : MediaPlaybackStatus::Paused;
             if (controls.PlaybackStatus() != status) controls.PlaybackStatus(status);
             SystemMediaTransportControlsTimelineProperties timeline;
@@ -1096,26 +1164,53 @@ private:
             // Use a zero-width range in read-only mode; both switches must be enabled to expose the full track.
             timeline.MinSeekTime(TimeSpan{seekable ? 0 : values->position});
             timeline.MaxSeekTime(TimeSpan{seekable ? values->duration : values->position});
-            if (!timelinePublished_ || timelineAnchor_.value.playbackRate != values->playbackRate)
+            if (!wasPublished || timelineAnchor_.value.playbackRate != values->playbackRate)
                 controls.PlaybackRate(values->playbackRate);
             controls.UpdateTimelineProperties(timeline);
             timelinePublished_ = true;
-            timelineAnchor_ = {*values, sampledAt, track.playing};
+            timelineAnchor_ = {*values, sampledAt, track.playing, currentBeatPos};
             timelineTrack_ = track;
             timelineRevision_ = seekRevision;
             forceTimeline_ = false;
-        }
-        if (sampledAt - progressLogAt_ >= 5.0) {
-            smtc::LogEvent(smtc::LogLevel::Debug, "Progress",
-                "Timeline activity over %.2f seconds; deck=%d mode=%s valid_queries=%u publication_attempts=%u identity_or_settings_changes=%u state_changes=%u rate_changes=%u duration_changes=%u drift_corrections=%u accepted_seeks=%u position_ms=%.3f duration_ms=%.3f playback_rate=%.6f state=%s; reason counts may overlap",
-                sampledAt - progressLogAt_, track.deck, original ? "Original + Pitch" : "Adjusted",
-                progressPolls_, progressPublications_, progressIdentityChanges_, progressStateChanges_,
-                progressRateChanges_, progressDurationChanges_, progressDriftCorrections_, progressForcedSeeks_,
-                values->position / 10000.0, values->duration / 10000.0, values->playbackRate,
-                track.playing ? "Playing" : "Paused");
+
+            std::string reasons;
+            const auto addReason = [&](const char* name) {
+                if (!reasons.empty()) reasons.push_back('|');
+                reasons.append(name);
+            };
+            if (identityChanged) addReason("identity");
+            if (detachedChanged) addReason("detached");
+            if (forcedSeek) addReason("seek");
+            if (stateChanged) addReason("state");
+            if (rateChanged) addReason("rate");
+            if (durationChanged) addReason("duration");
+            if (periodicDue) addReason(smtc::PeriodicSyncTriggerName(periodicTrigger));
+            if (driftCorrected) addReason("drift");
+            if (reasons.empty()) addReason("update");
+
+            const double posMs = values->position / 10000.0;
+            const double durMs = values->duration / 10000.0;
+            const long long roundedDriftMs = std::llround(driftMs);
+            const auto posText = FormatClockMs(posMs);
+            const auto durText = FormatClockMs(durMs);
+            const double elapsedSinceLog = std::max(0.0, sampledAt - progressLogAt_);
+            if (currentBeatPos) {
+                smtc::LogEvent(smtc::LogLevel::Debug, "Progress",
+                    "Timeline published; deck=%d state=%s reason=%s pos=%s/%s (%.0f/%.0fms) rate=%.2fx drift=%+lldms sync=%s mode=%s beat=%.3f queries=%u dt=%.2fs",
+                    track.deck, track.playing ? "Playing" : "Paused", reasons.c_str(),
+                    posText.c_str(), durText.c_str(), posMs, durMs, values->playbackRate,
+                    roundedDriftMs, smtc::TimelineSyncName(syncMode), original ? "Original+Pitch" : "Adjusted",
+                    *currentBeatPos, progressPolls_, elapsedSinceLog);
+            } else {
+                smtc::LogEvent(smtc::LogLevel::Debug, "Progress",
+                    "Timeline published; deck=%d state=%s reason=%s pos=%s/%s (%.0f/%.0fms) rate=%.2fx drift=%+lldms sync=%s mode=%s queries=%u dt=%.2fs",
+                    track.deck, track.playing ? "Playing" : "Paused", reasons.c_str(),
+                    posText.c_str(), durText.c_str(), posMs, durMs, values->playbackRate,
+                    roundedDriftMs, smtc::TimelineSyncName(syncMode), original ? "Original+Pitch" : "Adjusted",
+                    progressPolls_, elapsedSinceLog);
+            }
             progressLogAt_ = sampledAt;
-            progressPolls_ = progressPublications_ = progressStateChanges_ = progressRateChanges_ = 0;
-            progressDurationChanges_ = progressDriftCorrections_ = progressIdentityChanges_ = progressForcedSeeks_ = 0;
+            progressPolls_ = 0;
         }
         if (mailbox_) {
             std::lock_guard lock(mailbox_->mutex);
@@ -1139,7 +1234,7 @@ private:
         } catch (...) {
             if (!progressFailed_) Log("Playback progress update failed", to_hresult());
             progressFailed_ = true;
-            try { ClearTimeline(controls); } catch (...) {}
+            try { ClearTimeline(controls, "update_error"); } catch (...) {}
         }
     }
 
@@ -1408,7 +1503,8 @@ private:
         if (!enabled || !track.loaded) {
             FlushTargetHistory();
             historyRecorded_.reset();
-            if (published) Log("Deck empty; cleared SMTC track information and artwork");
+            if (published) smtc::LogEvent(smtc::LogLevel::Info, "Session",
+                "Deck empty; source=%s; cleared SMTC card", SourceName(static_cast<int>((settings >> 8) & 0xff)));
             if (published) controls.PlaybackStatus(MediaPlaybackStatus::Paused);
             if (published) {
                 auto updater = controls.DisplayUpdater();
@@ -1420,9 +1516,18 @@ private:
             artwork.Cancel();
         } else {
             const bool shareInfo = (sharingFlags_.load() & 2u) != 0;
+            if (published && !previous.detached && track.detached) {
+                smtc::LogEvent(smtc::LogLevel::Info, "Session",
+                    "Track detached from deck=%d; source=%s; retaining card as paused",
+                    track.deck, SourceName(static_cast<int>((settings >> 8) & 0xff)));
+            }
             if (changed || shareInfo != publishedInfo_ || track.metadataRead != previous.metadataRead) {
                 smtc::LogEvent(smtc::LogLevel::Info, "Session",
-                    "Publishing track information; deck=%d; artwork=%s", track.deck, thumbnail ? "included" : "not included");
+                    "Publishing track; deck=%d source=%s state=%s text=%s metadata=%s artwork=%s",
+                    track.deck, SourceName(static_cast<int>((settings >> 8) & 0xff)),
+                    track.playing ? "Playing" : "Paused", shareInfo ? "on" : "off",
+                    shareInfo ? (track.metadataRead ? "complete" : "partial") : "skipped",
+                    thumbnail ? "included" : "none");
                 auto updater = controls.DisplayUpdater();
                 if (changed) updater.ClearAll();
                 updater.Type(MediaPlaybackType::Music);

@@ -2,6 +2,18 @@
 
 **English** · [中文](CHANGELOG_zh.md)
 
+## v0.2.1
+
+### 🤨 What's Changed
+
+#### ✨ Added
+
+- Added the `Timeline Sync` slider with 7 options (`1 s`–`5 s`, `4 Beats` and `8 Beats`; default `4 Beats`) to periodically resynchronize playback progress while playing. Beat modes follow VirtualDJ's live beatgrid within a 1–10 s range (falling back to 5 s when unavailable), helping receivers such as Wallpaper Engine resync automatically when switching or reloading mid-track.
+
+#### ⚡ Improved
+
+- Improved `SMTC.log` readability and diagnostics: added a startup session banner and configuration snapshot, enriched session and timeline clear logs, and changed progress logs to emit only on actual timeline updates with readable timestamps, drift, trigger reasons and beat position.
+
 ## v0.2.0
 
 ### 🤨 What's Changed

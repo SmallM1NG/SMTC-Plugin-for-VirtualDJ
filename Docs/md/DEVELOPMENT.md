@@ -2,7 +2,7 @@
 
 **English** · [中文](DEVELOPMENT_zh.md)
 
-This document describes the v0.2.0 implementation. See the [FAQ](FAQ.md) for user-facing behavior and the [changelog](CHANGELOG.md) for release-level changes.
+This document describes the v0.2.1 implementation. See the [FAQ](FAQ.md) for user-facing behavior and the [changelog](CHANGELOG.md) for release-level changes.
 
 ## Build requirements
 
@@ -37,7 +37,7 @@ The plugin implements VirtualDJ's Basic interface and uses the host query and co
 
 The panel is embedded from `UI/SMTC.xml` and `UI/SMTC.png` as DLL resources. It uses VirtualDJ's `effect_button` and `effect_slider` actions, so the XML is only a presentation layer over the registered parameters. The fixed 220 × 360 layout can float or dock through `effect_dock_gui`; no separate native window or settings process is created. TARGET reads `$SMTC_PublishedDeck`, which the bridge updates only after a concrete Deck has been selected for publication. It therefore shows the actual published Deck rather than the Source setting itself.
 
-The controls are registered in panel order: Enable SMTC, Share Cover, Share Text, Share Progress, Allow Seeking, Use Cover Cache, Publish Together, Source, Polling Interval, Volume Threshold and Timeline Mode, followed by the developer and version buttons. VirtualDJ persists their values. All switches default to enabled except Use Cover Cache; Source defaults to Current and Timeline Mode defaults to Original + Pitch.
+The controls are registered in panel order: Enable SMTC, Share Cover, Share Text, Share Progress, Allow Seeking, Use Cover Cache, Publish Together, Source, Polling Interval, Volume Threshold, Timeline Mode and Timeline Sync, followed by the developer and version buttons. VirtualDJ persists their values. All switches default to enabled except Use Cover Cache; Source defaults to Current, Timeline Mode defaults to Original + Pitch and Timeline Sync defaults to 4 Beats.
 
 The bridge thread initializes a multithreaded COM apartment, creates a hidden top-level window and obtains its SMTC instance through `ISystemMediaTransportControlsInterop::GetForWindow`. The same thread owns the window, message pump and all VirtualDJ host calls. `DisplayUpdater` publishes text and the cover, `PlaybackStatus` publishes playing or paused state, and the timeline properties expose progress and seeking.
 
@@ -106,7 +106,7 @@ Share Progress controls timeline publication, while Allow Seeking independently 
 
 Original + Pitch preserves the source media timeline and publishes the actual rate. Adjusted publishes the speed-adjusted position and duration with a rate of 1. Both modes reject reverse playback and convert VirtualDJ milliseconds to Windows 100 ns TimeSpan units.
 
-The bridge predicts progress from the last successful anchor, a monotonic clock and the published rate. Normal advancement and drift up to 100 ms do not republish. Track, mode, seek range, playback state, rate or duration changes publish immediately; greater drift triggers correction. There is no periodic forced position update.
+The bridge predicts progress from the last successful anchor, a monotonic clock and the published rate. Normal advancement with drift up to 100 ms does not republish between sync intervals. Track, mode, seek range, playback state, rate or duration changes publish immediately; drift above 100 ms triggers correction. During active playback, the anchor also refreshes according to `Timeline Sync` (`1 s`–`5 s`, `4 Beats` or `8 Beats`; default `4 Beats`). Beat modes read `deck N get_beatpos` and detect 4-beat or 8-beat bar crossings via `std::floor(beatpos / beats)` (handling negative beat positions before beat 1 uniformly), enforcing a 1-second minimum interval (throttling beat-bar periodic refreshes at > 240/480 BPM, right after a publish near a bar line, or while dragging the beatgrid, without delaying immediate state/rate/seek/drift updates), a 10-second cap, and a 5-second fallback when `get_beatpos` is unavailable or stationary. Switching mid-track from fixed-second mode to a beat mode (or recovering `get_beatpos`) seeds the anchor's beat position on the next poll so bar-aligned sync resumes on the next bar without waiting 5 seconds; fixed-second modes skip `get_beatpos` queries, and paused playback does not trigger periodic refreshes.
 
 `PlaybackPositionChangeRequested` converts the requested position to a fraction of the published duration and queues it with the track identity and seek revision. Consecutive drag requests are coalesced. The bridge revalidates the source, track, switch state, duration and reverse state, then sends `deck N song_pos percentage%`. It does not apply PlaybackRate a second time and preserves playing or paused state.
 
@@ -124,4 +124,4 @@ Bridge-thread WinRT operations use bounded waits that check the stop event every
 
 `Logger.h` serializes English records to `SMTC.log` beside the DLL. Each record contains a UTC timestamp, severity, category, process ID, thread ID and message. If the next write would exceed 10 MiB, the file is cleared before that record is written. Open or write failures disable file logging without changing plugin behavior.
 
-While valid progress is available, the Share Progress category writes a DEBUG summary about every five seconds. It records valid queries, publication attempts, update reasons, mode, position, duration and rate. Reason counters can overlap and must not be summed as a publication total.
+On enable, the `Lifecycle` category writes a session banner and full active configuration snapshot. Whenever the bridge publishes a timeline update, the `Progress` category writes a DEBUG record listing the Deck, playback state, trigger reason(s) (`identity`, `detached`, `seek`, `state`, `rate`, `duration`, `periodic`, `periodic(beat)`, `periodic(cap)`, `periodic(fallback)`, `drift`), formatted `MM:SS.cc` and millisecond position/duration, rate, rounded signed `drift` (baseline-reset to `+0ms` on track identity changes), sync mode, `Timeline Mode`, `beat` position (in beat modes), valid queries and elapsed seconds since the previous publication; `Timeline cleared` logs the clear reason and resets the progress log baseline whenever a previously published timeline is cleared. No `Progress` entries are written while paused or when no timeline publication occurs.

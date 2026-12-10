@@ -2,7 +2,7 @@
 
 [English](DEVELOPMENT.md) · **中文**
 
-本文说明 v0.2.0 的实现. 用户可见行为参见 [FAQ](FAQ_zh.md), 版本变更参见[更改日志](CHANGELOG_zh.md).
+本文说明 v0.2.1 的实现. 用户可见行为参见 [FAQ](FAQ_zh.md), 版本变更参见[更改日志](CHANGELOG_zh.md).
 
 ## 构建基础
 
@@ -37,7 +37,7 @@
 
 设置面板由 `UI/SMTC.xml` 与 `UI/SMTC.png` 作为 DLL 资源嵌入. 控件使用 VirtualDJ 的 `effect_button` 和 `effect_slider` 动作, 因此 XML 只负责展示已注册参数, 不另外实现一套设置状态. 固定 220 × 360 的界面通过 `effect_dock_gui` 在浮动与停靠状态间切换, 不创建独立原生窗口或设置进程. TARGET 读取 `$SMTC_PublishedDeck`, 该变量只在桥接线程确定实际发布 Deck 后更新, 因此显示的是当前真正推送到 SMTC 的 Deck, 不是 Source 设置本身.
 
-控件按面板顺序注册为 Enable SMTC, Share Cover, Share Text, Share Progress, Allow Seeking, Use Cover Cache, Publish Together, Source, Polling Interval, Volume Threshold 和 Timeline Mode, 最后注册开发者与版本按钮. 参数值由 VirtualDJ 保存. 除 Use Cover Cache 默认关闭外, 其他开关默认启用; Source 默认 Current, Timeline Mode 默认 Original + Pitch.
+控件按面板顺序注册为 Enable SMTC, Share Cover, Share Text, Share Progress, Allow Seeking, Use Cover Cache, Publish Together, Source, Polling Interval, Volume Threshold, Timeline Mode 和 Timeline Sync, 最后注册开发者与版本按钮. 参数值由 VirtualDJ 保存. 除 Use Cover Cache 默认关闭外, 其他开关默认启用; Source 默认 Current, Timeline Mode 默认 Original + Pitch, Timeline Sync 默认 4 Beats.
 
 桥接线程初始化多线程 COM apartment, 创建隐藏顶层窗口, 再通过 `ISystemMediaTransportControlsInterop::GetForWindow` 获取该窗口对应的 SMTC 对象. 窗口与消息泵由同一线程管理. `DisplayUpdater` 发布标题, 艺术家, 专辑和封面, `PlaybackStatus` 发布播放或暂停状态. 播放时间轴由 Share Progress 开关控制, 默认启用.
 
@@ -114,7 +114,7 @@ get_pitch_value 的数值单位是百分数, 例如 100 转换为 1.0, 106 转�
 
 两种模式都查询 reverse, 并将毫秒转换为 Windows TimeSpan 的 100 ns 单位. Original + Pitch 保留歌曲原始时间轴, 总时长不随变速改变, 适合按原始时间标签匹配歌词. 例如原始时长 300 秒, 原始位置 100 秒, 速度 1.25 时, Original + Pitch 发布 100/300 秒及速率 1.25, Adjusted 发布 80/240 秒及速率 1. Original + Pitch 模式遇到无效或非正播放速率时清除时间轴, 不猜测速度.
 
-当前实现基于上次成功发布的位置, 单调时钟和速率预测进度. 正常推进及不超过 100 ms 的误差不重新发布; 曲目, 模式, 可跳转范围, 播放状态, 速率或总时长变化及有效跳转时立即更新. 偏差超过 100 ms 时校正, 不设置固定周期强制发布. PlaybackRate 仅在首次发布或速率变化时设置. PlaybackRate 根据所选模式发布, 不对位置和时长进行额外折算. 暂停由 PlaybackStatus 表达, 循环与 Cue 跳转按宿主实际位置更新. Allow Seeking 默认启用并注册在 Share Progress 之后. 关闭时 MinSeekTime 和 MaxSeekTime 均为当前位置; Share Progress 和 Allow Seeking 都开启时, 可跳转范围为 0 到总时长.
+当前实现基于上次成功发布的位置, 单调时钟和速率预测进度. 同步周期内正常推进及不超过 100 ms 的误差不重新发布; 曲目, 模式, 可跳转范围, 播放状态, 速率或总时长变化及有效跳转时立即更新, 偏差超过 100 ms 时校正. 播放期间还会按 `Timeline Sync` (`1 s`–`5 s`, `4 Beats` 或 `8 Beats`, 默认 `4 Beats`) 定期同步一次时间轴. 节拍模式直接读取 `deck N get_beatpos`, 通过 `std::floor(beatpos / beats)` 检测跨过 4 拍或 8 拍小节线 (均匀兼容首拍之前的负拍位), 同时保持 1 秒最小间隔 (仅对周期同步生效, 用于高 BPM/高倍速超过 240/480 BPM, 刚发布完紧贴小节线或拖动节拍网格时限频, 不延迟状态, 速率, Seek 或漂移校正的即时更新), 10 秒最大上限以及拍位不可用或停滞时的 5 秒回退; 播放中途从固定秒数切到节拍模式 (或拍位恢复可用) 时会在下一轮轮询补齐拍位锚点, 使下个小节立即恢复节拍同步而无需等待 5 秒回退. 固定秒数模式不查询 `get_beatpos`; 暂停期间不触发定期同步. PlaybackRate 仅在首次发布或速率变化时设置. PlaybackRate 根据所选模式发布, 不对位置和时长进行额外折算. 暂停由 PlaybackStatus 表达, 循环与 Cue 跳转按宿主实际位置更新. Allow Seeking 默认启用并注册在 Share Progress 之后. 关闭时 MinSeekTime 和 MaxSeekTime 均为当前位置; Share Progress 和 Allow Seeking 都开启时, 可跳转范围为 0 到总时长.
 
 PlaybackPositionChangeRequested 回调捕获共享邮箱和 Windows 会话管理器, 不捕获插件对象. 根据发布时的总时长将请求位置转换为比例, 连同歌曲身份和开关修订号入队. 连续拖动仅保留最新请求. 桥接线程执行前重新检查来源, 歌曲, 开关, 有效时长及反向播放状态, 然后发送 `deck N song_pos 百分比%`. 两种模式均使用请求位置除以发布总时长计算比例, 不再次乘除播放速率. 例如原始时长 300 秒, 1.25 倍速时, Original + Pitch 请求 150 秒和 Adjusted 请求 120 秒均发送 `song_pos 50%`. 使用发布时的总时长计算比例, 避免等待期间变速改变拖动目标; 命令不改变播放或暂停状态. 执行后同一轮立即刷新时间轴. 关闭或重新开启开关使旧请求失效, 退出时撤销位置事件订阅.
 
@@ -132,4 +132,4 @@ PlaybackPositionChangeRequested 回调捕获共享邮箱和 Windows 会话管理
 
 日志由 `Logger.h` 串行写入 DLL 同目录的 `SMTC.log`, 记录 UTC 时间, 类型, 分类, 进程与线程编号及英文内容. 下一条记录使文件超过 10 MiB 时, 清空原文件再写入. 无法打开或写入时停止文件日志, 不改写到其他目录, 日志故障不阻断 SMTC 功能.
 
-进度共享有效时, Share Progress 分类每约 5 秒输出 DEBUG 汇总. valid_queries 表示有效查询次数, publication_attempts 表示发布尝试次数; 其余计数区分身份或设置, 状态, 速率, 时长变化, 偏差校正及插件接受的跳转. 原因可重叠, 不应相加作为发布总数. 同时记录当前模式, 位置, 时长及已转换为倍数的速率. 无有效进度时不输出周期汇总; 写入失败仍遵循统一日志策略.
+启用时 `Lifecycle` 分类会写入会话启动横幅与完整生效配置快照. 每次实际发布时间轴更新时, `Progress` 分类输出一条 DEBUG 日志, 记录 Deck, 播放状态, 本次触发原因 (`identity`, `detached`, `seek`, `state`, `rate`, `duration`, `periodic`, `periodic(beat)`, `periodic(cap)`, `periodic(fallback)`, `drift`), 可读 `MM:SS.cc` 与毫秒位置/时长, 速率, 四舍五入后的有符号偏差 (`drift`, 切歌重置基线为 `+0ms`), 同步档位, `Timeline Mode`, 节拍模式下的 `beat`, 以及距上次发布的有效查询次数与间隔秒数; 清除已发布时间轴时也会记录 `Timeline cleared` 原因并重置统计基准. 暂停或未发生时间轴发布时不额外写入 `Progress` 日志; 写入失败仍遵循统一日志策略.

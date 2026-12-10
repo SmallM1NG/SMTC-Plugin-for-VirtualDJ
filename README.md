@@ -49,7 +49,7 @@ This plugin supports only **VirtualDJ 2021 and later on Windows x64** and requir
 <ol>
 <li>
 
-Download the **dll** file from the latest [release](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/latest) (currently [v0.2.0](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/tag/v0.2.0)).
+Download the **dll** file from the latest [release](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/latest) (currently [v0.2.1](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/tag/v0.2.1)).
 
 </li>
 <li>
@@ -99,10 +99,13 @@ To adjust the source or other settings, find **SMTC** in the Master effects list
 - **Polling Interval**: Set how often track information and playback state are queried, at 100-1000 ms in 100 ms steps (10 options). The default is 100 ms. Shorter intervals provide faster updates but increase the number of queries.
 - **Volume Threshold**: In Current mode, a newly audible track takes over when its effective volume reaches this value (default 80%). Set it to 0% to admit any audible track. Lowering the volume after admission keeps the track selected while it remains audible. If all decks go off air, the last published track still follows its deck’s playback state and position while it remains loaded.
 - **Timeline Mode**: Select the progress time base, defaulting to Original + Pitch. Original + Pitch shares the original position and duration with the actual playback rate, matching lyric timestamps. Adjusted shares speed-adjusted position and duration with a playback rate of 1.
+- **Timeline Sync**: Set how often playback progress is periodically resynchronized while playing, with 7 options: `1 s`, `2 s`, `3 s`, `4 s`, `5 s`, `4 Beats` (default) and `8 Beats`. `4 Beats` and `8 Beats` follow VirtualDJ's beatgrid directly (triggering on every 4-beat or 8-beat bar boundary, bounded to 1–10 seconds, and falling back to 5 seconds when no beatgrid is available). No periodic sync runs while paused.
 
 Settings are saved automatically when VirtualDJ closes.
 
 > To disable the plugin's functionality, use the disable button in the plugin settings. Do not disable the plugin using VirtualDJ's small green indicator. Doing so will hide the plugin from the list, and you will need to restart VirtualDJ to restore it.
+
+> When using **Wallpaper Engine**, note that its web wallpaper API does not pass SMTC's last-updated timestamp (`LastUpdatedTime`) or playback rate (`PlaybackRate`) to wallpapers. Switching or reloading a wallpaper mid-track may briefly show an older position before resyncing automatically on the next `Timeline Sync` cycle during playback. When playing with pitch changes, choose `Timeline Mode` by use case: keep the default **Original + Pitch** for **lyric wallpapers** (preserves original track duration for lyric matching and realigns timestamps on each `Timeline Sync` cycle), or switch to **Adjusted** for a smoother **progress bar and real-time remaining duration**.
 
 ---
 

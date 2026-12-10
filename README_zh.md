@@ -49,7 +49,7 @@
 <ol>
 <li>
 
-从 [Releases](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/latest) 下载最新发行版 **dll** 文件 (当前为 [v0.2.0](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/tag/v0.2.0)).
+从 [Releases](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/latest) 下载最新发行版 **dll** 文件 (当前为 [v0.2.1](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/tag/v0.2.1)).
 
 </li>
 <li>
@@ -99,10 +99,13 @@
 - **Polling Interval**: 设置曲目信息和播放状态的查询间隔, 可选 100-1000 ms (每 100 ms 一档), 共十档, 默认 100 ms. 数值越小, 更新越及时, 查询次数也越多.
 - **Volume Threshold**: Current 模式下, 新进入混音的曲目达到设定的有效音量才会被选中, 默认 80%. 设为 0% 后, 曲目可听即可入队. 入队后调低音量, 只要曲目仍可听就会留在队列中. 如果所有 Deck 都不可听, 上次发布的曲目只要仍加载在原 Deck, 就会继续同步实际播放状态和进度.
 - **Timeline Mode**: 选择进度时间轴, 默认 Original + Pitch. Original + Pitch 共享原始位置, 原始总时长和实际播放速率, 更适合歌词时间轴; Adjusted 共享随速度折算的位置和总时长, 播放速率保持 1.
+- **Timeline Sync**: 设置播放期间定期重新同步进度的时间间隔, 共 7 档: `1 s`, `2 s`, `3 s`, `4 s`, `5 s`, `4 Beats` (默认) 和 `8 Beats`. `4 Beats` 和 `8 Beats` 直接跟随 VirtualDJ 的节拍网格, 每跨过 4 拍或 8 拍小节线触发一次同步 (限制在 1–10 秒内, 无可用节拍网格时回退 5 秒). 暂停期间不触发定期同步.
 
 设置会在 VirtualDJ 关闭时自动保存.
 
 > 如果想关闭插件功能, 请点击插件设置内的关闭按钮, 不要点击 VirtualDJ 提供的插件关闭功能 (小绿点). 这会导致插件在列表中不可见, 需要重启 VirtualDJ 才能恢复.
+
+> 搭配 **Wallpaper Engine** 使用时需注意其接口限制: 壁纸端拿不到系统时间轴的更新时刻 (`LastUpdatedTime`) 和播放倍速 (`PlaybackRate`). 播放中途切换或刷新壁纸时, 进度可能会短暂显示为旧位置, 播放期间会在下一个 `Timeline Sync` 周期自动重新同步. 变速播放时请按需求选择 `Timeline Mode`: 使用**歌词壁纸**建议保持默认 **Original + Pitch** (保证歌词按原曲时长正常匹配, 并按 `Timeline Sync` 周期自动对齐歌词时间); 若只看**进度条与剩余时长**且希望推进更平滑, 可切换为 **Adjusted**.
 
 ---
 

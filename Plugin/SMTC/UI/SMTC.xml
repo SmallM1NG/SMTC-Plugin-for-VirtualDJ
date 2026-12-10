@@ -7,7 +7,7 @@
 
     <button action="effect_button 1">
         <tooltip>Enable or disable Windows SMTC</tooltip>
-        <pos x="10" y="11"/>
+        <pos x="10" y="9"/>
         <size width="72" height="22"/>
         <off shape="square" color="#D3313F" border_size="0"/>
         <on shape="square" color="#118347" border_size="0"/>
@@ -20,19 +20,19 @@
     </button>
 
     <textzone>
-        <pos x="88" y="7"/>
+        <pos x="88" y="5"/>
         <size width="62" height="13"/>
         <text font="Segoe UI" fontsize="10" weight="bold" color="#B0B0B0" align="center" text="TARGET"/>
     </textzone>
     <textzone>
-        <pos x="88" y="20"/>
+        <pos x="88" y="18"/>
         <size width="62" height="15"/>
         <text font="Segoe UI" fontsize="12" weight="bold" color="#F2F2F2" align="center" action="var '$SMTC_PublishedDeck' ? get_text &quot;Deck `get_var '$SMTC_PublishedDeck'`&quot; : get_text '—'"/>
     </textzone>
 
     <button action="effect_dock_gui">
         <tooltip>Dock or undock the interface</tooltip>
-        <pos x="156" y="10"/>
+        <pos x="156" y="8"/>
         <size width="24" height="24"/>
         <off shape="square" color="#00000000" border_size="0"/>
         <on shape="square" color="#00000000" border_size="0"/>
@@ -46,7 +46,7 @@
 
     <button action="effect_show_gui">
         <tooltip>Close the interface</tooltip>
-        <pos x="186" y="10"/>
+        <pos x="186" y="8"/>
         <size width="24" height="24"/>
         <off shape="square" color="#00000000" border_size="0"/>
         <on shape="square" color="#00000000" border_size="0"/>
@@ -58,18 +58,18 @@
         <icon sysicon="effect_show_gui" width="24" height="24" dy="-1" downy="-1" coloroff="#D0D0D0" colorover="#FFFFFF" colordown="#A6A6A6" colorselected="#D0D0D0"/>
     </button>
 
-    <line color="#303030" x="10" y="40" width="200" height="1"/>
+    <line color="#303030" x="10" y="36" width="200" height="1"/>
 
     <textzone>
-        <pos x="10" y="45"/>
-        <size width="200" height="14"/>
+        <pos x="10" y="40"/>
+        <size width="200" height="13"/>
         <text font="Segoe UI" fontsize="10" weight="bold" color="#969696" align="left" text="FEATURES"/>
     </textzone>
 
     <button action="effect_button 2">
         <tooltip>Enable or disable cover sharing</tooltip>
-        <pos x="10" y="62"/>
-        <size width="96" height="28"/>
+        <pos x="10" y="55"/>
+        <size width="96" height="24"/>
         <off shape="square" color="#171717" border="#4A4A4A" border_size="1"/>
         <on shape="square" color="#F2F2F2" border="#F2F2F2" border_size="1"/>
         <over shape="square" color="#242424" border="#777777" border_size="1"/>
@@ -80,8 +80,8 @@
 
     <button action="effect_button 3">
         <tooltip>Share title, artist, and album</tooltip>
-        <pos x="114" y="62"/>
-        <size width="96" height="28"/>
+        <pos x="114" y="55"/>
+        <size width="96" height="24"/>
         <off shape="square" color="#171717" border="#4A4A4A" border_size="1"/>
         <on shape="square" color="#F2F2F2" border="#F2F2F2" border_size="1"/>
         <over shape="square" color="#242424" border="#777777" border_size="1"/>
@@ -92,8 +92,8 @@
 
     <button action="effect_button 4">
         <tooltip>Share playback progress</tooltip>
-        <pos x="10" y="94"/>
-        <size width="96" height="28"/>
+        <pos x="10" y="83"/>
+        <size width="96" height="24"/>
         <off shape="square" color="#171717" border="#4A4A4A" border_size="1"/>
         <on shape="square" color="#F2F2F2" border="#F2F2F2" border_size="1"/>
         <over shape="square" color="#242424" border="#777777" border_size="1"/>
@@ -104,8 +104,8 @@
 
     <button action="effect_button 5">
         <tooltip>Allow playback position control</tooltip>
-        <pos x="114" y="94"/>
-        <size width="96" height="28"/>
+        <pos x="114" y="83"/>
+        <size width="96" height="24"/>
         <off shape="square" color="#171717" border="#4A4A4A" border_size="1"/>
         <on shape="square" color="#F2F2F2" border="#F2F2F2" border_size="1"/>
         <over shape="square" color="#242424" border="#777777" border_size="1"/>
@@ -116,8 +116,8 @@
 
     <button action="effect_button 6">
         <tooltip>Search the VirtualDJ cover cache when a local track has no embedded cover</tooltip>
-        <pos x="10" y="126"/>
-        <size width="96" height="28"/>
+        <pos x="10" y="111"/>
+        <size width="96" height="24"/>
         <off shape="square" color="#171717" border="#4A4A4A" border_size="1"/>
         <on shape="square" color="#F2F2F2" border="#F2F2F2" border_size="1"/>
         <over shape="square" color="#242424" border="#777777" border_size="1"/>
@@ -128,8 +128,8 @@
 
     <button action="effect_button 7">
         <tooltip>Wait up to five seconds so new track information and its cover can be published together</tooltip>
-        <pos x="114" y="126"/>
-        <size width="96" height="28"/>
+        <pos x="114" y="111"/>
+        <size width="96" height="24"/>
         <off shape="square" color="#171717" border="#4A4A4A" border_size="1"/>
         <on shape="square" color="#F2F2F2" border="#F2F2F2" border_size="1"/>
         <over shape="square" color="#242424" border="#777777" border_size="1"/>
@@ -138,21 +138,21 @@
         <text font="Segoe UI" fontsize="11" weight="bold" color="#F2F2F2" colorover="#FFFFFF" colordown="#0B0B0B" colorselected="#0B0B0B" align="center" text="Publish Together"/>
     </button>
 
-    <line color="#303030" x="10" y="158" width="200" height="1"/>
+    <line color="#303030" x="10" y="140" width="200" height="1"/>
 
     <textzone>
-        <pos x="10" y="166"/>
-        <size width="92" height="16"/>
+        <pos x="10" y="145"/>
+        <size width="92" height="15"/>
         <text font="Segoe UI" fontsize="10" weight="bold" color="#969696" align="left" text="SOURCE"/>
     </textzone>
     <textzone>
-        <pos x="102" y="166"/>
-        <size width="108" height="16"/>
+        <pos x="102" y="145"/>
+        <size width="108" height="15"/>
         <text font="Segoe UI" fontsize="11" weight="bold" color="#F2F2F2" align="right" action="get_effect_slider_text 1"/>
     </textzone>
-    <line color="#686868" x="10" y="188" width="200" height="2"/>
+    <line color="#686868" x="10" y="166" width="200" height="2"/>
     <slider action="effect_slider 1" orientation="horizontal">
-        <pos x="10" y="183"/>
+        <pos x="10" y="161"/>
         <size width="200" height="12"/>
         <off shape="square" color="#00000000" border_size="0"/>
         <on shape="square" color="#00000000" border_size="0"/>
@@ -165,18 +165,18 @@
     </slider>
 
     <textzone>
-        <pos x="10" y="202"/>
-        <size width="122" height="16"/>
+        <pos x="10" y="178"/>
+        <size width="122" height="15"/>
         <text font="Segoe UI" fontsize="10" weight="bold" color="#969696" align="left" text="POLLING INTERVAL"/>
     </textzone>
     <textzone>
-        <pos x="132" y="202"/>
-        <size width="78" height="16"/>
+        <pos x="132" y="178"/>
+        <size width="78" height="15"/>
         <text font="Segoe UI" fontsize="11" weight="bold" color="#F2F2F2" align="right" action="get_effect_slider_text 2"/>
     </textzone>
-    <line color="#686868" x="10" y="224" width="200" height="2"/>
+    <line color="#686868" x="10" y="199" width="200" height="2"/>
     <slider action="effect_slider 2" orientation="horizontal">
-        <pos x="10" y="219"/>
+        <pos x="10" y="194"/>
         <size width="200" height="12"/>
         <off shape="square" color="#00000000" border_size="0"/>
         <on shape="square" color="#00000000" border_size="0"/>
@@ -189,18 +189,18 @@
     </slider>
 
     <textzone>
-        <pos x="10" y="238"/>
-        <size width="136" height="16"/>
+        <pos x="10" y="211"/>
+        <size width="136" height="15"/>
         <text font="Segoe UI" fontsize="10" weight="bold" color="#969696" align="left" text="VOLUME THRESHOLD"/>
     </textzone>
     <textzone>
-        <pos x="146" y="238"/>
-        <size width="64" height="16"/>
+        <pos x="146" y="211"/>
+        <size width="64" height="15"/>
         <text font="Segoe UI" fontsize="11" weight="bold" color="#F2F2F2" align="right" action="get_effect_slider_text 3"/>
     </textzone>
-    <line color="#686868" x="10" y="260" width="200" height="2"/>
+    <line color="#686868" x="10" y="232" width="200" height="2"/>
     <slider action="effect_slider 3" orientation="horizontal">
-        <pos x="10" y="255"/>
+        <pos x="10" y="227"/>
         <size width="200" height="12"/>
         <off shape="square" color="#00000000" border_size="0"/>
         <on shape="square" color="#00000000" border_size="0"/>
@@ -213,18 +213,18 @@
     </slider>
 
     <textzone>
-        <pos x="10" y="274"/>
-        <size width="102" height="16"/>
+        <pos x="10" y="244"/>
+        <size width="102" height="15"/>
         <text font="Segoe UI" fontsize="10" weight="bold" color="#969696" align="left" text="TIMELINE MODE"/>
     </textzone>
     <textzone>
-        <pos x="112" y="274"/>
-        <size width="98" height="16"/>
+        <pos x="112" y="244"/>
+        <size width="98" height="15"/>
         <text font="Segoe UI" fontsize="11" weight="bold" color="#F2F2F2" align="right" action="get_effect_slider_text 4"/>
     </textzone>
-    <line color="#686868" x="10" y="296" width="200" height="2"/>
+    <line color="#686868" x="10" y="265" width="200" height="2"/>
     <slider action="effect_slider 4" orientation="horizontal">
-        <pos x="10" y="291"/>
+        <pos x="10" y="260"/>
         <size width="200" height="12"/>
         <off shape="square" color="#00000000" border_size="0"/>
         <on shape="square" color="#00000000" border_size="0"/>
@@ -236,11 +236,35 @@
         </fader>
     </slider>
 
-    <line color="#303030" x="10" y="310" width="200" height="1"/>
+    <textzone>
+        <pos x="10" y="277"/>
+        <size width="110" height="15"/>
+        <text font="Segoe UI" fontsize="10" weight="bold" color="#969696" align="left" text="TIMELINE SYNC"/>
+    </textzone>
+    <textzone>
+        <pos x="120" y="277"/>
+        <size width="90" height="15"/>
+        <text font="Segoe UI" fontsize="11" weight="bold" color="#F2F2F2" align="right" action="get_effect_slider_text 5"/>
+    </textzone>
+    <line color="#686868" x="10" y="298" width="200" height="2"/>
+    <slider action="effect_slider 5" orientation="horizontal">
+        <pos x="10" y="293"/>
+        <size width="200" height="12"/>
+        <off shape="square" color="#00000000" border_size="0"/>
+        <on shape="square" color="#00000000" border_size="0"/>
+        <mouserect x="+0" y="+0" width="200" height="12"/>
+        <fader>
+            <size width="4" height="12"/>
+            <off shape="square" color="#FFFFFF" border_size="0"/>
+            <over shape="square" color="#CFCFCF" border_size="0"/>
+        </fader>
+    </slider>
+
+    <line color="#303030" x="10" y="312" width="200" height="1"/>
 
     <button action="effect_button 8">
         <tooltip>Open the project page</tooltip>
-        <pos x="10" y="316"/>
+        <pos x="10" y="318"/>
         <size width="152" height="28"/>
         <off shape="square" color="#0B0B0B" border_size="0"/>
         <over shape="square" color="#0B0B0B" border_size="0"/>
@@ -249,7 +273,7 @@
     </button>
     <button action="effect_button 9">
         <tooltip>Open this version's release page</tooltip>
-        <pos x="168" y="316"/>
+        <pos x="168" y="318"/>
         <size width="42" height="28"/>
         <off shape="square" color="#0B0B0B" border_size="0"/>
         <over shape="square" color="#0B0B0B" border_size="0"/>
