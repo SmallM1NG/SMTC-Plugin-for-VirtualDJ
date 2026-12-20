@@ -2,6 +2,16 @@
 
 **English** · [中文](CHANGELOG_zh.md)
 
+## v0.2.2
+
+### 🤨 What's Changed
+
+#### ✨ Added
+
+- Added `1 Beat` to `Timeline Sync` for high-precision synchronization. The slider now has 8 options (`1 s`–`5 s`, `1 Beat`, `4 Beats`, and `8 Beats`), with `4 Beats` still the default. `1 Beat` follows each beat on VirtualDJ's beatgrid, with a minimum interval of 200 ms. More frequent updates may reduce stability. The minimum interval for `4 Beats` and `8 Beats` remains 1 second.
+
+> Check `Timeline Sync` after upgrading. Your saved slider position may now select a different option.
+
 ## v0.2.1
 
 ### 🤨 What's Changed

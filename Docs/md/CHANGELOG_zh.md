@@ -2,6 +2,16 @@
 
 [English](CHANGELOG.md) · **中文**
 
+## v0.2.2
+
+### 🤨更新内容
+
+#### ✨ 新增
+
+- `Timeline Sync` 新增 `1 Beat` 档位, 现共 8 档 (`1 s`–`5 s`, `1 Beat`, `4 Beats`, `8 Beats`), 默认仍为 `4 Beats`. `1 Beat` 面向高精度同步场景, 跟随 VirtualDJ 节拍网格逐拍同步, 最小间隔为 200 ms. 更高的同步频率可能降低稳定性. `4 Beats` 和 `8 Beats` 的最小间隔仍为 1 秒.
+
+> 升级后请确认 `Timeline Sync` 档位, 原来的滑块位置可能对应不同选项.
+
 ## v0.2.1
 
 ### 🤨更新内容

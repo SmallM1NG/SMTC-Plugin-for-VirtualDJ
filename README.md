@@ -49,7 +49,7 @@ This plugin supports only **VirtualDJ 2021 and later on Windows x64** and requir
 <ol>
 <li>
 
-Download the **dll** file from the latest [release](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/latest) (currently [v0.2.1](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/tag/v0.2.1)).
+Download the **dll** file from the latest [release](https://github.com/SmallM1NG/SMTC-Plugin-for-VirtualDJ/releases/latest).
 
 </li>
 <li>
@@ -99,7 +99,7 @@ To adjust the source or other settings, find **SMTC** in the Master effects list
 - **Polling Interval**: Set how often track information and playback state are queried, at 100-1000 ms in 100 ms steps (10 options). The default is 100 ms. Shorter intervals provide faster updates but increase the number of queries.
 - **Volume Threshold**: In Current mode, a newly audible track takes over when its effective volume reaches this value (default 80%). Set it to 0% to admit any audible track. Lowering the volume after admission keeps the track selected while it remains audible. If all decks go off air, the last published track still follows its deck’s playback state and position while it remains loaded.
 - **Timeline Mode**: Select the progress time base, defaulting to Original + Pitch. Original + Pitch shares the original position and duration with the actual playback rate, matching lyric timestamps. Adjusted shares speed-adjusted position and duration with a playback rate of 1.
-- **Timeline Sync**: Set how often playback progress is periodically resynchronized while playing, with 7 options: `1 s`, `2 s`, `3 s`, `4 s`, `5 s`, `4 Beats` (default) and `8 Beats`. `4 Beats` and `8 Beats` follow VirtualDJ's beatgrid directly (triggering on every 4-beat or 8-beat bar boundary, bounded to 1–10 seconds, and falling back to 5 seconds when no beatgrid is available). No periodic sync runs while paused.
+- **Timeline Sync**: Choose `1 s`–`5 s`, `1 Beat`, `4 Beats` or `8 Beats`. Beat modes use a 10 s cap and a 5 s fallback without a usable grid. Periodic sync stops while paused. `1 Beat` follows each VirtualDJ beat with a minimum interval of 200 ms. `4 Beats` (default) and `8 Beats` retain their 1 s minimum. Check the slider after upgrading, as saved positions may select a different option.
 
 Settings are saved automatically when VirtualDJ closes.
 

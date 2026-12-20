@@ -116,26 +116,29 @@ enum class TimelineSyncMode : int {
     Seconds3 = 2,
     Seconds4 = 3,
     Seconds5 = 4,
-    Beats4 = 5,
-    Beats8 = 6
+    Beats1 = 5,
+    Beats4 = 6,
+    Beats8 = 7
 };
 
-inline constexpr float DefaultTimelineSyncValue = 5.f / 6.f; // 默认 4 Beats / Default 4 Beats
+inline constexpr float DefaultTimelineSyncValue = 6.f / 7.f; // 默认 4 Beats / Default 4 Beats
+inline constexpr double kMinSingleBeatSyncSeconds = 0.2;
 inline constexpr double kDefaultPeriodicSyncSeconds = 5.0;
 inline constexpr double kMinBeatSyncSeconds = 1.0;
 inline constexpr double kMaxBeatSyncSeconds = 10.0;
 
 inline TimelineSyncMode TimelineSyncFromSlider(float value) noexcept {
     if (!std::isfinite(value)) return TimelineSyncMode::Beats4;
-    const int selection = static_cast<int>(std::lround(std::clamp(value, 0.f, 1.f) * 6.f));
+    const int selection = static_cast<int>(std::lround(std::clamp(value, 0.f, 1.f) * 7.f));
     switch (selection) {
     case 0: return TimelineSyncMode::Seconds1;
     case 1: return TimelineSyncMode::Seconds2;
     case 2: return TimelineSyncMode::Seconds3;
     case 3: return TimelineSyncMode::Seconds4;
     case 4: return TimelineSyncMode::Seconds5;
-    case 6: return TimelineSyncMode::Beats8;
-    case 5:
+    case 5: return TimelineSyncMode::Beats1;
+    case 7: return TimelineSyncMode::Beats8;
+    case 6:
     default: return TimelineSyncMode::Beats4;
     }
 }
@@ -147,6 +150,7 @@ inline const char* TimelineSyncName(TimelineSyncMode mode) noexcept {
     case TimelineSyncMode::Seconds3: return "3 s";
     case TimelineSyncMode::Seconds4: return "4 s";
     case TimelineSyncMode::Seconds5: return "5 s";
+    case TimelineSyncMode::Beats1: return "1 Beat";
     case TimelineSyncMode::Beats8: return "8 Beats";
     case TimelineSyncMode::Beats4:
     default: return "4 Beats";
@@ -154,10 +158,11 @@ inline const char* TimelineSyncName(TimelineSyncMode mode) noexcept {
 }
 
 inline bool TimelineSyncUsesBeats(TimelineSyncMode mode) noexcept {
-    return mode == TimelineSyncMode::Beats4 || mode == TimelineSyncMode::Beats8;
+    return mode == TimelineSyncMode::Beats1 || mode == TimelineSyncMode::Beats4 || mode == TimelineSyncMode::Beats8;
 }
 
 inline double TimelineSyncBeats(TimelineSyncMode mode) noexcept {
+    if (mode == TimelineSyncMode::Beats1) return 1.0;
     return mode == TimelineSyncMode::Beats8 ? 8.0 : 4.0;
 }
 
@@ -209,12 +214,13 @@ struct TimelineAnchor {
             return elapsed >= FixedPeriodicSyncSeconds(mode)
                 ? PeriodicSyncTrigger::FixedInterval : PeriodicSyncTrigger::None;
         }
-        if (elapsed < kMinBeatSyncSeconds) return PeriodicSyncTrigger::None;
+        const double minimum = mode == TimelineSyncMode::Beats1 ? kMinSingleBeatSyncSeconds : kMinBeatSyncSeconds;
+        if (elapsed < minimum) return PeriodicSyncTrigger::None;
         if (elapsed >= kMaxBeatSyncSeconds) return PeriodicSyncTrigger::SlowCap;
         if (beatPos && currentBeatPos && std::isfinite(*beatPos) && std::isfinite(*currentBeatPos)) {
             if (std::abs(*currentBeatPos - *beatPos) > 1e-6) {
-                // 使用 std::floor 保证首拍之前的负拍位也能按等宽 4/8 拍小节划分。
-                // Use std::floor so negative beat positions before beat 1 divide into uniform 4/8-beat bars.
+                // 使用 std::floor 保证负拍位也按等宽分组.
+                // Use std::floor for uniform groups even at negative beat positions.
                 const double beats = TimelineSyncBeats(mode);
                 return std::floor(*currentBeatPos / beats) != std::floor(*beatPos / beats)
                     ? PeriodicSyncTrigger::BeatBar : PeriodicSyncTrigger::None;

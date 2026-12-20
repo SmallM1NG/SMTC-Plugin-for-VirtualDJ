@@ -72,7 +72,7 @@ void CleanTargetHistory(const fs::path& directory, const SYSTEMTIME& now) {
 std::atomic<bool> g_owned{false};
 // 发布时更新此版本；按钮文字和 Release 地址自动跟随。
 // Update this version for each release; the button label and release URL follow it.
-constexpr char kVersion[] = "0.2.1";
+constexpr char kVersion[] = "0.2.2";
 const std::string kVersionTag = std::string("v") + kVersion;
 const std::string kVersionLabel = std::string("Version ") + kVersionTag;
 const std::string kReleaseUrl =
